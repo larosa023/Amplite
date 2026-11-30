@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.26.8': [
+    ['Blends show up in your playlists. Spotify hides Blends, Daylists and made-for-you mixes from apps, so Amplite now remembers any you play (from Amplite, Spotify or your phone), and Playlists has an “Add a Blend” button: paste the Blend’s share link and it appears in the sidebar and under “Blends & Spotify mixes”, ready to play'],
+  ],
   '1.26.7': [
     ['New tray card: clicking or right-clicking the Amplite icon in the system tray opens a card in your look’s colors and fonts, with the cover, a seek bar, shuffle, repeat, like, volume, and shortcuts to Mini amp, desktop lyrics and Settings. It replaces the plain Windows menu'],
   ],

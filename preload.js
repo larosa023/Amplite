@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('amplite', {
   remote: action => ipcRenderer.invoke('remote', action),
   ollama: (action, args) => ipcRenderer.invoke('ollama', action, args),
   lyrics: q => ipcRenderer.invoke('lyrics', q),
+  plInfo: id => ipcRenderer.invoke('pl-info', id),
   engineRestart: opts => ipcRenderer.send('engine-restart', opts),
   engineStop: () => ipcRenderer.send('engine-stop'),
   spotifyApp: (action, opts) => ipcRenderer.invoke('spotify-app', action, opts),

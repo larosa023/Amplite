@@ -1507,3 +1507,10 @@ input:focus-visible, select:focus-visible { outline:none; border-color:var(--acc
 .pls-ctl { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:4px 0 18px; }
 .card .art.pls-liked { display:grid; place-items:center; aspect-ratio:1; width:100%; height:auto; }
 .pls-liked svg { width:34%; height:34%; fill:currentColor; }
+
+/* Add a Blend (Spotify hides Blends and Daylists from apps) */
+.pls-add { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:0 0 16px; padding:14px 16px; border-radius:14px; background:var(--panel); border:1px solid var(--line, rgba(255,255,255,.08)); }
+.pls-add[hidden] { display:none; }
+.pls-add > div { flex:1 1 320px; display:flex; flex-direction:column; gap:4px; font-size:13px; line-height:1.4; }
+.pls-add input { flex:1 1 260px; height:38px; padding:0 12px; border-radius:10px; border:1px solid var(--line, rgba(255,255,255,.12)); background:var(--bg); color:var(--text); font:inherit; }
+.pls-add input:focus { outline:2px solid var(--accent); outline-offset:1px; }

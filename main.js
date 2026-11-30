@@ -226,6 +226,17 @@ ipcMain.on('main-visibility', (_e, show) => {
 ipcMain.on('quit', () => app.quit());
 ipcMain.handle('startup-mode', () => startupMode);
 // Synced lyrics from LRCLIB (free, public). Fetched here so the page needs no extra permissions.
+// Name + cover for a playlist the Web API hides (Blends, Daylists, Spotify mixes), from Spotify's public embed info.
+ipcMain.handle('pl-info', async (_e, id) => {
+  if (!/^[A-Za-z0-9]{10,40}$/.test(String(id || ''))) return null;
+  try {
+    const { net } = require('electron');
+    const r = await net.fetch('https://open.spotify.com/oembed?url=' + encodeURIComponent('https://open.spotify.com/playlist/' + id));
+    if (!r.ok) return null;
+    const j = await r.json();
+    return { name: String(j.title || '').slice(0, 200), image: /^https:\/\/[\w.-]+\.(scdn\.co|spotifycdn\.com)\//.test(j.thumbnail_url || '') ? j.thumbnail_url : '' };
+  } catch { return null; }
+});
 ipcMain.handle('lyrics', async (_e, q = {}) => {
   const { net } = require('electron');
   const headers = { 'User-Agent': 'Amplite (https://github.com/larosa023/Amplite)' };

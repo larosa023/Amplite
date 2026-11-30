@@ -367,6 +367,7 @@ function initSDK() {
         duration: st.duration, position: st.position, paused: st.paused,
         shuffle: st.shuffle, repeat: st.repeat_mode, ts: performance.now(), context: st.context?.uri || null,
       };
+      if (S.now.context) noteContext(S.now.context);
       updatePlayerUI();
     });
     p.addListener('initialization_error', ({ message }) => { console.warn('SDK init:', message); webFail('init: ' + message); });
@@ -415,6 +416,7 @@ async function poll() {
       duration: t.duration_ms, position: d.progress_ms, paused: !d.is_playing,
       shuffle: d.shuffle_state, repeat: { off: 0, context: 1, track: 2 }[d.repeat_state] ?? 0, ts: performance.now(), context: d.context?.uri || null,
     };
+    if (S.now.context) noteContext(S.now.context);
     const dis = d.actions?.disallows || {};
     S.now.noShuffle = !!dis.toggling_shuffle; S.now.noRepeat = !!(dis.toggling_repeat_context && dis.toggling_repeat_track);
     ampOverlay(t);
@@ -1074,13 +1076,15 @@ async function viewStats(el, _arg, alive) {
 async function viewPlaylists(el, _arg, alive) {
   if (!S.playlists?.length) { await loadPlaylists().catch(() => {}); if (!alive()) return; }
   const all = (S.playlists || []).filter(Boolean);
-  const kinds = { all: () => true, mine: p => p.owner?.id === S.me?.id, followed: p => p.owner?.id !== S.me?.id && !p.collaborative, collab: p => p.collaborative === true };
+  const kinds = { all: () => true, mine: p => p.owner?.id === S.me?.id, followed: p => p.owner?.id !== S.me?.id && !p.collaborative && !p._made, collab: p => p.collaborative === true, made: p => !!p._made };
   const count = k => all.filter(kinds[k]).length;
   let tab = store.get('plsTab', 'all'); if (!kinds[tab] || (tab !== 'all' && !count(tab))) tab = 'all';
   const chip = (k, label) => count(k) || k === 'all' ? `<button class="${tab === k ? 'on' : ''}" data-plstab="${k}">${label} <em>${count(k)}</em></button>` : '';
   el.innerHTML = `<div class="pad lib pls"><header class="lib-head"><div><h1>Playlists</h1></div>
-      <div class="pls-acts"><button class="btn primary" data-pls="new">${svg('plus')} New playlist</button>${IS_APP ? `<button class="btn ctl" data-pls="ai">${svg('sparkle')} Make one with AI</button>` : ''}<button class="btn ctl" data-pls="health" title="Find songs that won’t play and duplicates">${svg('check')} Health check</button></div></header>
-    <div class="lib-ctl pls-ctl"><div class="seg st-range">${chip('all', 'All')}${chip('mine', 'Made by you')}${chip('followed', 'Followed')}${chip('collab', 'Collaborative')}</div>
+      <div class="pls-acts"><button class="btn primary" data-pls="new">${svg('plus')} New playlist</button>${IS_APP ? `<button class="btn ctl" data-pls="ai">${svg('sparkle')} Make one with AI</button>` : ''}<button class="btn ctl" data-pls="health" title="Find songs that won’t play and duplicates">${svg('check')} Health check</button><button class="btn ctl" data-pls="blend" title="Spotify hides Blends and Daylists from apps. Paste a link to add one">${svg('plus')} Add a Blend</button></div></header>
+    <form class="pls-add" id="plsAdd" hidden><div><b>Add a Blend or Spotify mix</b><span class="muted">Spotify doesn’t share Blends, Daylists or made-for-you mixes with apps, so Amplite can’t see them on its own. In Spotify, open the playlist, choose Share › Copy link, and paste it here. Blends you play in Spotify or on your phone get added automatically.</span></div>
+      <input id="plsAddIn" type="text" placeholder="https://open.spotify.com/playlist/…" autocomplete="off" spellcheck="false"><button class="btn primary" type="submit">Add</button></form>
+    <div class="lib-ctl pls-ctl"><div class="seg st-range">${chip('all', 'All')}${chip('mine', 'Made by you')}${chip('followed', 'Followed')}${chip('collab', 'Collaborative')}${chip('made', 'Blends & Spotify mixes')}</div>
       <span class="flex1"></span><div class="filter-box">${svg('search')}<input id="plsFilter" type="search" placeholder="Filter playlists" autocomplete="off" spellcheck="false"></div>
       <select id="plsSort" title="Sort"><option value="spotify">Recently played</option><option value="name">Name</option><option value="songs">Most songs</option><option value="owner">Owner</option></select></div>
     <div class="grid lib-grid" id="plsGrid"></div></div>`;
@@ -1094,15 +1098,24 @@ async function viewPlaylists(el, _arg, alive) {
     else if (by === 'songs') items = [...items].sort((a, b) => n(b) - n(a));
     else if (by === 'owner') items = [...items].sort((a, b) => (a.owner?.display_name || '').localeCompare(b.owner?.display_name || '') || a.name.localeCompare(b.name));
     const liked = !q && (tab === 'all' || tab === 'mine') ? `<div class="card" data-open="liked:" ${pinAttr({ type: 'liked', id: '', uri: '', name: 'Liked Songs' })}><div class="art liked-art pls-liked">${svg('heart')}</div><div class="card-title">Liked Songs</div><div class="card-sub">Your saved songs</div></div>` : '';
-    const cards = items.map(p => card({ kind: 'playlist', id: p.id, uri: p.uri, title: p.name, sub: [n(p) ? `${n(p).toLocaleString()} song${n(p) === 1 ? '' : 's'}` : '', p.owner?.id === S.me?.id ? '' : `by ${p.owner?.display_name || 'Spotify'}`].filter(Boolean).join(' · ') || 'Playlist', image: img(p.images, 300) })).join('');
-    $('#plsGrid').innerHTML = liked + cards || `<p class="muted">${q ? 'No playlists match.' : all.length ? 'Nothing here.' : 'Playlists you make or follow in Spotify show up here.'}</p>`;
+    const cards = items.map(p => card({ kind: 'playlist', id: p.id, uri: p.uri, title: p.name, sub: p._made ? (blendName(p.name) ? 'Blend' : 'Made by Spotify') : [n(p) ? `${n(p).toLocaleString()} song${n(p) === 1 ? '' : 's'}` : '', p.owner?.id === S.me?.id ? '' : `by ${p.owner?.display_name || 'Spotify'}`].filter(Boolean).join(' · ') || 'Playlist', image: img(p.images, 300) })).join('');
+    $('#plsGrid').innerHTML = liked + cards || `<p class="muted">${q ? 'No playlists match.' : tab === 'made' ? 'Paste a Blend’s link with “Add a Blend”, or play one in Spotify, and it shows up here.' : all.length ? 'Nothing here.' : 'Playlists you make or follow in Spotify show up here.'}</p>`;
   };
   draw();
   let ft; $('#plsFilter').addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(draw, 80); });
   sortSel.onchange = () => { store.set('plsSort', sortSel.value); draw(); };
   el.querySelector('.pls-ctl').addEventListener('click', e => { const b = e.target.closest('[data-plstab]'); if (b && b.dataset.plstab !== tab) { tab = b.dataset.plstab; store.set('plsTab', tab); el.querySelectorAll('[data-plstab]').forEach(x => x.classList.toggle('on', x === b)); draw(); } });
   el.querySelector('.pls-acts').addEventListener('click', e => { const b = e.target.closest('[data-pls]'); if (!b) return; const a = b.dataset.pls;
-    if (a === 'new') $('#newPlBtn')?.click(); else if (a === 'ai') $('#aiPlBtn')?.click(); else if (a === 'health') navigate('health', ''); });
+    if (a === 'new') $('#newPlBtn')?.click(); else if (a === 'ai') $('#aiPlBtn')?.click(); else if (a === 'health') navigate('health', '');
+    else if (a === 'blend') { const f = $('#plsAdd'); f.hidden = !f.hidden; if (!f.hidden) $('#plsAddIn').focus(); } });
+  $('#plsAdd').addEventListener('submit', async e => {
+    e.preventDefault(); const id = parsePlLink($('#plsAddIn').value);
+    if (!id) return toast('That doesn’t look like a Spotify playlist link.');
+    if (isMade(id) || S.playlists?.some(p => p?.id === id)) return toast('That one’s already in your playlists.');
+    const b = e.submitter; if (b) b.disabled = true;
+    const ok = await addMade(id).finally(() => { if (b) b.disabled = false; });
+    if (ok && alive()) { store.set('plsTab', 'made'); viewPlaylists(el, _arg, alive); }
+  });
 }
 async function viewLibrary(el, _arg, alive) {
   const [albums, artists] = await Promise.all([
@@ -1506,8 +1519,21 @@ async function viewLiked(el, _, alive) {
   initListTools();
 }
 
+// A Blend or Spotify mix: Spotify won't hand its songs to apps, but it plays fine.
+function viewMade(el, id) {
+  const m = madeGet().find(x => x.id === id), pl = madeAsPl(m), blend = blendName(pl.name);
+  S.hero = { context: pl.uri }; S.pl = null;
+  el.innerHTML = hero({ image: m.image, kind: blend ? 'Blend' : 'Made by Spotify', title: pl.name,
+    pin: { type: 'playlist', id, uri: pl.uri, name: pl.name, image: m.image },
+    meta: blend ? 'Spotify Blend' : 'Spotify',
+    extra2: `<button class="pin-btn icon-only" data-made-rm title="Remove from Amplite">${svg('minus')}</button>` })
+    + `<div class="pad"><p class="note">Spotify doesn’t let apps see the songs in ${blend ? 'Blends' : 'its made-for-you playlists'}, so there’s no song list here. Press play and it plays like normal.</p></div>`;
+  el.querySelector('[data-made-rm]')?.addEventListener('click', () => { removeMade(id); toast(`Removed “${pl.name}”`); navigate('playlists', ''); });
+}
 async function viewPlaylist(el, id, alive) {
-  const pl = await api(`/playlists/${id}`);
+  let pl;
+  try { pl = await api(`/playlists/${id}`); }
+  catch (e) { if ((e?.status === 404 || e?.status === 403) && isMade(id)) return viewMade(el, id); throw e; }
   if (!alive()) return;
   let tracks = [], note = '';
   try {
@@ -2101,12 +2127,55 @@ async function artistRadio(ar, popular) {
   playUris(mix.map(t => t.uri), 0);
 }
 
+// Blends, Daylists and other Spotify-made playlists: Spotify's API leaves them out of your playlist list
+// (and won't list their songs) for apps like Amplite, but they still play. Amplite remembers the ones you
+// play or paste a link to, and shows them with your playlists.
+const blendName = n => /blend/i.test(n || '') || /\S \+ \S/.test(n || '');
+const madeGet = () => (store.get('madePls', []) || []).filter(m => m && /^[A-Za-z0-9]{10,40}$/.test(m.id));
+const madeAsPl = m => ({ id: m.id, uri: 'spotify:playlist:' + m.id, name: m.name || 'Spotify playlist', images: m.image ? [{ url: m.image, width: 300, height: 300 }] : [],
+  owner: { id: 'spotify', display_name: blendName(m.name) ? 'Spotify Blend' : 'Spotify' }, description: '', _made: true, items: { total: 0 } });
+const isMade = id => madeGet().some(m => m.id === id);
+function mergeMade() {
+  if (!S.playlists) return;
+  const have = new Set(S.playlists.filter(Boolean).map(p => p.id));
+  for (const m of madeGet()) if (!have.has(m.id)) S.playlists.push(madeAsPl(m));
+}
+async function addMade(id, quiet) {
+  if (!id || isMade(id) || id === store.get('queuePl', '')) return false;
+  const info = IS_APP ? await window.amplite.plInfo?.(id).catch(() => null) : null;
+  if (!info?.name && !quiet) { toast('Couldn’t find that playlist. Check the link?'); return false; }
+  store.set('madePls', [{ id, name: info?.name || 'Spotify playlist', image: info?.image || '', at: Date.now() }, ...madeGet()].slice(0, 60));
+  await loadPlaylists();
+  if (!quiet) toast(`Added “${info.name}” to your playlists`);
+  return true;
+}
+function removeMade(id) {
+  store.set('madePls', madeGet().filter(m => m.id !== id));
+  S.playlists = (S.playlists || []).filter(p => !(p?._made && p.id === id));
+  loadPlaylists();
+}
+// When something plays from a playlist the API hides from you (a Blend from your phone, say), keep it.
+const madeChecked = new Set();
+async function noteContext(uri) {
+  const id = /^spotify:playlist:([A-Za-z0-9]{10,40})$/.exec(uri || '')?.[1];
+  if (!id || madeChecked.has(id) || !S.playlists) return;
+  madeChecked.add(id);
+  if (S.playlists.some(p => p?.id === id) || id === store.get('queuePl', '')) return;
+  try { await api(`/playlists/${id}`, { bg: true, query: { fields: 'id' } }); return; } // a normal playlist you just don't follow
+  catch (e) { if (e?.status !== 404 && e?.status !== 403) { madeChecked.delete(id); return; } }
+  addMade(id, true);
+}
+function parsePlLink(v) {
+  v = String(v || '').trim();
+  return /(?:playlist[/:])([A-Za-z0-9]{10,40})/.exec(v)?.[1] || (/^[A-Za-z0-9]{22}$/.test(v) ? v : null);
+}
+
 async function loadPlaylists(fresh = false) {
   // A failed load (offline, Spotify busy or rate-limiting) keeps the list you had and tries again later.
-  try { S.playlists = (await pageAll('/me/playlists', { limit: 50 }, 300, { fresh })).filter(p => !p || p.id !== store.get('queuePl', '')); }
+  try { S.playlists = (await pageAll('/me/playlists', { limit: 50 }, 300, { fresh })).filter(p => !p || p.id !== store.get('queuePl', '')); mergeMade(); }
   catch (e) {
     const stale = swrGet('https://api.spotify.com/v1/me/playlists?limit=50&offset=0')?.items?.filter(p => !p || p.id !== store.get('queuePl', ''));
-    if (!S.playlists?.length && stale?.length) S.playlists = stale;
+    if (!S.playlists?.length && stale?.length) { S.playlists = stale; mergeMade(); }
     clearTimeout(S.plRetryT);
     S.plRetryT = setTimeout(() => loadPlaylists(true), Math.max(30000, RL.until - Date.now() + 1000));
     if (!S.playlists?.length) { $('#playlists').innerHTML = '<p class="muted" style="padding:0 12px;font-size:13px">Couldn’t load your playlists. Retrying…</p>'; return; }
