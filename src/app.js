@@ -2170,6 +2170,13 @@ function parsePlLink(v) {
   return /(?:playlist[/:])([A-Za-z0-9]{10,40})/.exec(v)?.[1] || (/^[A-Za-z0-9]{22}$/.test(v) ? v : null);
 }
 
+// Frost the sticky "Your playlists" header once the list scrolls under it.
+function watchSideHead() {
+  const sc = document.querySelector('.side-scroll'), head = sc?.querySelector('.side-head'); if (!sc || !head || sc.dataset.hw) return;
+  sc.dataset.hw = '1';
+  const upd = () => head.classList.toggle('stuck', sc.scrollTop > 0 && head.getBoundingClientRect().top - sc.getBoundingClientRect().top < 2);
+  sc.addEventListener('scroll', upd, { passive: true }); upd();
+}
 async function loadPlaylists(fresh = false) {
   // A failed load (offline, Spotify busy or rate-limiting) keeps the list you had and tries again later.
   try { S.playlists = (await pageAll('/me/playlists', { limit: 50 }, 300, { fresh })).filter(p => !p || p.id !== store.get('queuePl', '')); mergeMade(); }
@@ -2180,6 +2187,7 @@ async function loadPlaylists(fresh = false) {
     S.plRetryT = setTimeout(() => loadPlaylists(true), Math.max(30000, RL.until - Date.now() + 1000));
     if (!S.playlists?.length) { $('#playlists').innerHTML = '<p class="muted" style="padding:0 12px;font-size:13px">Couldn’t load your playlists. Retrying…</p>'; return; }
   }
+  watchSideHead();
   $('#playlists').innerHTML = S.playlists.filter(Boolean).map(p => `<button class="pl-item" draggable="true" data-open="playlist:${esc(p.id)}" data-id="${esc(p.id)}" title="${esc(p.name)}" ${pinAttr({ type: 'playlist', id: p.id, uri: p.uri, name: p.name, image: img(p.images, 64) })}>
     ${img(p.images, 64) ? `<img src="${esc(img(p.images, 64))}" alt="" loading="lazy">` : `<div class="ph">${svg('music')}</div>`}
     <div class="pl-meta"><div class="pl-name">${esc(p.name)}</div><div class="pl-sub">Playlist · ${esc(p.owner?.display_name || '')}</div></div></button>`).join('')

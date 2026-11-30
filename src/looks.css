@@ -701,5 +701,9 @@ html.lite .lk-ci, html.lite #npBg i { transition:none; }
 @media (prefers-reduced-motion: reduce) { .lk-ci, #npBg i, .lk-in { transition:none; animation:none; } }
 /* see-through sidebars: the sticky "Your playlists" header blends in instead of a solid band */
 html[data-look="nocturne"] .side-scroll .side-head, html[data-look="spotlight"] .side-scroll .side-head, html[data-look="room"] .side-scroll .side-head { background:transparent; backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); }
+/* See-through looks: once the list scrolls under "Your playlists", the header turns into a frosted bar so names don't show through it. */
+html[data-look="nocturne"] .side-scroll .side-head.stuck, html[data-look="spotlight"] .side-scroll .side-head.stuck, html[data-look="room"] .side-scroll .side-head.stuck {
+  background:color-mix(in srgb, var(--panel) 94%, transparent); border-radius:10px; box-shadow:0 10px 14px -10px rgba(0,0,0,.55); }
+.side-scroll .side-head { transition:background .2s, box-shadow .2s; }
 html[data-look="pulse"] .side-scroll .side-head, html[data-look="mosaic"] .side-scroll .side-head, html[data-look="headliner"] .side-scroll .side-head, html[data-look="crate"] .side-scroll .side-head { background:var(--panel); }
 html[data-look="signal"] .side-scroll .side-head, html[data-look="marquee"] .side-scroll .side-head, html[data-look="dailyspin"] .side-scroll .side-head { background:var(--bg); }

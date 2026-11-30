@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.26.9': [
+    ['On the see-through looks (Spotlight, Nocturne, Room), the “Your playlists” header turns frosted when you scroll, so playlist names don’t show through it'],
+  ],
   '1.26.8': [
     ['Blends show up in your playlists. Spotify hides Blends, Daylists and made-for-you mixes from apps, so Amplite now remembers any you play (from Amplite, Spotify or your phone), and Playlists has an “Add a Blend” button: paste the Blend’s share link and it appears in the sidebar and under “Blends & Spotify mixes”, ready to play'],
   ],
