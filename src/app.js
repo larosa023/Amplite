@@ -884,15 +884,24 @@ function ampRepeatTick(n, p, d) {
   if (!S.ampRep || !n || n.paused || n.uri !== S.ampRep || !d) return;
   if (p >= d - 900 && Date.now() - (S.ampRepAt || 0) > 3000) { S.ampRepAt = Date.now(); seek(0); }
 }
-let volT;
+// Volume on a Spotify Connect device (Amplite's own engine, your phone, a speaker) goes through Spotify.
+// Send it live while the slider moves: one request at a time, always the newest level, ending exactly where you let go.
+let volBusy = false, volWant = null, volSent = null;
+async function pushVolume() {
+  if (volBusy) return; volBusy = true;
+  try {
+    while (volWant !== null && volWant !== volSent) {
+      const pct = volWant; volSent = pct;
+      await api('/me/player/volume', { method: 'PUT', query: { volume_percent: pct } }).catch(() => { volSent = null; });
+      if (volSent === null) break;
+    }
+  } finally { volBusy = false; }
+}
 function setVolume(v) {
   v = Math.max(0, Math.min(1, v));
   S.volume = v; store.set('volume', v); if (v > 0) S.lastVol = v; S.volAt = Date.now();
   try { S.player?.setVolume(v)?.catch?.(() => {}); } catch {}
-  if (S.now?.source === 'remote') {
-    clearTimeout(volT);
-    volT = setTimeout(() => api('/me/player/volume', { method: 'PUT', query: { volume_percent: Math.round(v * 100) } }).catch(() => {}), 200);
-  }
+  if (S.now?.source === 'remote') { volWant = Math.round(v * 100); pushVolume(); }
   syncVolume();
 }
 async function playHere() {

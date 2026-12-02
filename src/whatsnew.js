@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.26.10': [
+    ['Volume changes live as you drag the slider (in the player bar and the tray card) instead of waiting until you let go'],
+  ],
   '1.26.9': [
     ['On the see-through looks (Spotlight, Nocturne, Room), the “Your playlists” header turns frosted when you scroll, so playlist names don’t show through it'],
   ],
