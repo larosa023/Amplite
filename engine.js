@@ -34,7 +34,7 @@ class Engine {
   }
 
   configure({ volume, bitrate, normalise } = {}) {
-    if (Number.isFinite(volume)) this.volume = Math.max(0, Math.min(100, Math.round(volume)));
+    if (Number.isFinite(volume)) this.setVolume(volume);
     const changed = (bitrate && bitrate !== this.bitrate) || (normalise !== undefined && !!normalise !== this.normalise);
     if ([96, 160, 320].includes(bitrate)) this.bitrate = bitrate;
     if (normalise !== undefined) this.normalise = !!normalise;
@@ -51,6 +51,14 @@ class Engine {
   }
 
   get cacheDir() { return path.join(app.getPath('userData'), 'engine'); }
+  get volFile() { return path.join(app.getPath('userData'), 'engine', 'volume.txt'); }
+  // Amplite's volume slider, applied inside the engine (see amplite_vol.rs in the patch) so it changes
+  // instantly while dragging. Spotify's own volume for this device stays at 100%.
+  setVolume(v) {
+    v = Math.max(0, Math.min(100, Number(v))); if (!Number.isFinite(v)) return;
+    this.volume = v;
+    try { fs.mkdirSync(path.dirname(this.volFile), { recursive: true }); fs.writeFileSync(this.volFile, (v / 100).toFixed(4) + '\n'); } catch (e) { this.log('volume write failed: ' + e.message); }
+  }
   get eqFile() { return path.join(app.getPath('userData'), 'engine', 'eq.txt'); }
   // Writes the EQ settings the patched engine re-reads live (see patches/librespot-amplite.patch).
   setEq({ enabled = false, preamp = 0, gains = [] } = {}) {
@@ -103,7 +111,7 @@ class Engine {
       '--cache', this.cacheDir,
       '--system-cache', this.cacheDir,
       '--cache-size-limit', '1G',
-      '--initial-volume', String(this.volume),
+      '--initial-volume', '100',
       '--volume-ctrl', 'log',
       '--autoplay', 'on',
       '--enable-oauth',
@@ -112,7 +120,8 @@ class Engine {
     if (this.normalise) args.push('--enable-volume-normalisation');
     this.keyFails = 0; this.keyRefused = false; this.format = null; this.junk = 0;
     this.set('starting', this.hasLogin ? 'Connecting…' : 'Waiting for one-time approval');
-    const p = spawn(bin, args, { windowsHide: true, env: { ...process.env, RUST_LOG: 'info', AMPLITE_EQ_FILE: this.eqFile } });
+    this.setVolume(this.volume); // make sure the engine starts at the slider's level
+    const p = spawn(bin, args, { windowsHide: true, env: { ...process.env, RUST_LOG: 'info', AMPLITE_EQ_FILE: this.eqFile, AMPLITE_VOL_FILE: this.volFile } });
     this.proc = p;
     this.log(`--- start ${new Date().toISOString()} · ${path.basename(bin)} ${args.filter(a => !a.includes(path.sep)).join(' ')}`);
     const onLine = line => {

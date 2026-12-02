@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.26.11': [
+    ['Smooth volume: when Amplite is the player, the volume slider now changes the sound right inside Amplite’s audio engine, so it follows your mouse instantly instead of stepping as each change goes through Spotify'],
+  ],
   '1.26.10': [
     ['Volume changes live as you drag the slider (in the player bar and the tray card) instead of waiting until you let go'],
   ],

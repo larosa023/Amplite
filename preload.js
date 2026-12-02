@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('amplite', {
   engineConfig: opts => ipcRenderer.send('engine-config', opts),
   ampWindow: opts => ipcRenderer.send('amp-window', opts),
   setEq: eq => ipcRenderer.send('eq-set', eq),
+  engineVolume: v => ipcRenderer.send('engine-vol', Number(v)),
   setPrefs: p => ipcRenderer.send('prefs', p),
   startupMode: () => ipcRenderer.invoke('startup-mode'),
   nowPlaying: n => ipcRenderer.send('now-playing', n),

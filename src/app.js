@@ -429,7 +429,14 @@ async function poll() {
     else S.lastGood = null;
     // Volume changed on another device / in the Spotify app.
     const vp = d.device?.volume_percent;
-    if (vp != null && Date.now() - (S.volAt || 0) > 2000 && Math.abs(vp / 100 - S.volume) > 0.01) { S.volume = vp / 100; syncVolume(); }
+    if (d.device?.name && d.device.name === S.engine?.name) {
+      // Amplite's engine keeps Spotify's volume at 100% and does the real volume itself. If something
+      // else (your phone) moved Spotify's volume for it, take that as the new level and reset Spotify's to 100%.
+      if (vp != null && vp < 99 && Date.now() - (S.engVolFix || 0) > 5000) {
+        S.engVolFix = Date.now(); setVolume(vp / 100);
+        api('/me/player/volume', { method: 'PUT', query: { volume_percent: 100, device_id: d.device.id } }).catch(() => {});
+      }
+    } else if (vp != null && Date.now() - (S.volAt || 0) > 2000 && Math.abs(vp / 100 - S.volume) > 0.01) { S.volume = vp / 100; syncVolume(); }
     updatePlayerUI();
   } catch { S.pollFails = (S.pollFails || 0) + 1; }
 }
@@ -620,7 +627,7 @@ async function saveDiagnostics() {
   const r = await window.amplite.saveText({ name: `Amplite diagnostics ${stamp}.txt`, text, kind: 'txt' });
   if (r?.ok) toast('Saved. Send that file to whoever is helping you (no passwords or tokens are in it).');
 }
-const audioOpts = () => ({ volume: Math.round(S.volume * 100), bitrate: CFG.audio.bitrate, normalise: CFG.audio.normalise });
+const audioOpts = () => ({ volume: S.volume * 100, bitrate: CFG.audio.bitrate, normalise: CFG.audio.normalise });
 let audioT;
 function applyAudio() {
   if (!IS_APP) return;
@@ -886,6 +893,7 @@ function ampRepeatTick(n, p, d) {
 }
 // Volume on a Spotify Connect device (Amplite's own engine, your phone, a speaker) goes through Spotify.
 // Send it live while the slider moves: one request at a time, always the newest level, ending exactly where you let go.
+const onEngineDev = () => !!(IS_APP && S.engine?.name && S.now?.source === 'remote' && S.now.device === S.engine.name);
 let volBusy = false, volWant = null, volSent = null;
 async function pushVolume() {
   if (volBusy) return; volBusy = true;
@@ -901,7 +909,9 @@ function setVolume(v) {
   v = Math.max(0, Math.min(1, v));
   S.volume = v; store.set('volume', v); if (v > 0) S.lastVol = v; S.volAt = Date.now();
   try { S.player?.setVolume(v)?.catch?.(() => {}); } catch {}
-  if (S.now?.source === 'remote') { volWant = Math.round(v * 100); pushVolume(); }
+  // Amplite's own engine: change the volume right inside it, so it follows the slider instantly.
+  if (IS_APP && S.engine) window.amplite.engineVolume?.(v * 100);
+  if (S.now?.source === 'remote' && !onEngineDev()) { volWant = Math.round(v * 100); pushVolume(); }
   syncVolume();
 }
 async function playHere() {

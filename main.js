@@ -525,6 +525,7 @@ ipcMain.on('engine-config', (_e, opts) => { if (engine.configure(opts || {}) && 
 ipcMain.on('engine-restart', (_e, opts) => engine.restart(opts || {}));
 ipcMain.on('engine-stop', () => engine.stop());
 ipcMain.on('eq-set', (_e, eq) => engine.setEq(eq));
+ipcMain.on('engine-vol', (_e, v) => engine.setVolume(+v));
 
 /* ---------------- official Spotify app (fallback playback) ---------------- */
 // Used when Spotify refuses the engine's audio keys for an account: Amplite starts the
