@@ -416,14 +416,23 @@ function showMain() { if (!mainWin) return; mainWin.show(); if (mainWin.isMinimi
 // Quick panel: a small pop-up above the tray icon with the cover, controls, volume and like.
 let panelWin = null;
 const PW = 372, PH = 420;
+// Clicking the tray icon takes focus from the card, which hides it a split second before the click
+// arrives. Remember that, so the click closes the card instead of opening it again, and ignore the
+// extra clicks of a fast double-click so the card doesn't flash.
+let panelHidAt = 0, panelToggledAt = 0;
+function hidePanel() { if (panelWin && !panelWin.isDestroyed() && panelWin.isVisible()) { panelWin.hide(); panelHidAt = Date.now(); } }
 function togglePanel() {
-  if (panelWin && !panelWin.isDestroyed() && panelWin.isVisible()) { panelWin.hide(); return; }
+  const now = Date.now();
+  if (now - panelToggledAt < 200) return;
+  panelToggledAt = now;
+  if (panelWin && !panelWin.isDestroyed() && panelWin.isVisible()) { hidePanel(); return; }
+  if (now - panelHidAt < 250) return; // it just closed because this click took focus: leave it closed
   if (!panelWin || panelWin.isDestroyed()) {
     panelWin = new BrowserWindow({ width: PW, height: PH, frame: false, transparent: true, resizable: false, movable: false, minimizable: false, maximizable: false,
       skipTaskbar: true, alwaysOnTop: true, show: false, backgroundColor: '#00000000',
       webPreferences: { preload: path.join(__dirname, 'tray-preload.js'), contextIsolation: true, sandbox: true } });
     panelWin.loadFile(path.join(__dirname, 'src', 'panel.html'));
-    panelWin.on('blur', () => { if (!panelWin.webContents.isDevToolsOpened()) panelWin.hide(); });
+    panelWin.on('blur', () => { if (!panelWin.webContents.isDevToolsOpened()) hidePanel(); });
   }
   const { screen } = require('electron');
   const tb = tray?.getBounds?.() || { x: 0, y: 0, width: 0, height: 0 };
@@ -438,16 +447,16 @@ function togglePanel() {
 ipcMain.handle('panel-now', () => ({ ...integrations.nowState(), desklyrics: !!lyricsWin, dlLocked: !!(lyricsWin && dl.locked), version: app.getVersion() }));
 ipcMain.on('panel-act', (_e, a) => {
   const send = c => mainWin?.webContents.send('media', c);
-  if (a === 'open') { panelWin?.hide(); showMain(); }
-  else if (a === 'amp') { panelWin?.hide(); send('amp'); }
+  if (a === 'open') { hidePanel(); showMain(); }
+  else if (a === 'amp') { hidePanel(); send('amp'); }
   else if (a === 'desklyrics') send('desklyrics');
   else if (a === 'dlunlock') send('desklyrics-unlock');
-  else if (a === 'settings') { panelWin?.hide(); showMain(); send('settings'); }
-  else if (a === 'hide') panelWin?.hide();
+  else if (a === 'settings') { hidePanel(); showMain(); send('settings'); }
+  else if (a === 'hide') hidePanel();
   else if (a === 'quit') { quitting = true; app.quit(); }
 });
 ipcMain.on('panel-cmd', (_e, c) => { if (API_CMDS.test(String(c))) mainWin?.webContents.send('media', String(c)); });
-ipcMain.on('panel-open', () => { panelWin?.hide(); showMain(); });
+ipcMain.on('panel-open', () => { hidePanel(); showMain(); });
 function createTray() {
   try {
     const icon = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 });
@@ -457,7 +466,7 @@ function createTray() {
     // Double-click: show / hide Amplite.
     tray.on('click', () => togglePanel());
     tray.on('right-click', () => togglePanel());
-    tray.on('double-click', () => { panelWin?.hide(); mainWin?.isVisible() && !mainWin.isMinimized() ? mainWin.hide() : showMain(); });
+    tray.on('double-click', () => { hidePanel(); mainWin?.isVisible() && !mainWin.isMinimized() ? mainWin.hide() : showMain(); });
   } catch (e) { console.warn('Tray unavailable', e); }
 }
 ipcMain.on('now-playing', (_e, n = {}) => {

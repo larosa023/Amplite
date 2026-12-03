@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.26.12': [
+    ['Tray card: clicking the tray icon while the card is open now closes it instead of making it flash closed and open again, and fast clicks or double-clicks no longer make it flicker'],
+  ],
   '1.26.11': [
     ['Smooth volume: when Amplite is the player, the volume slider now changes the sound right inside Amplite’s audio engine, so it follows your mouse instantly instead of stepping as each change goes through Spotify'],
   ],
