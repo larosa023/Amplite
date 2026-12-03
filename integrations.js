@@ -22,7 +22,7 @@ let win = null, send = () => {}, taskbarOn = true, progressT = null, lastButtons
 const icon = n => nativeImage.createFromPath(path.join(__dirname, 'build', 'thumb', n + '.png'));
 function setButtons() {
   if (!win || win.isDestroyed() || process.platform !== 'win32') return;
-  const key = taskbarOn ? `${!!cur.track}|${cur.paused}` : 'off';
+  const key = taskbarOn ? `${!!cur.track}|${cur.paused}|${!!extra.liked}` : 'off';
   if (key === lastButtons) return; lastButtons = key;
   if (!taskbarOn) { try { win.setThumbarButtons([]); } catch {} return; }
   try {
@@ -30,6 +30,7 @@ function setButtons() {
       { tooltip: 'Previous', icon: icon('prev'), click: () => send('prev') },
       { tooltip: cur.paused ? 'Play' : 'Pause', icon: icon(cur.paused ? 'play' : 'pause'), click: () => send('toggle') },
       { tooltip: 'Next', icon: icon('next'), click: () => send('next') },
+      { tooltip: extra.liked ? 'Remove from Liked Songs' : 'Save to Liked Songs', icon: icon(extra.liked ? 'liked' : 'like'), click: () => send('like'), flags: cur.track ? [] : ['disabled'] },
     ]);
   } catch {}
 }
@@ -420,7 +421,7 @@ function configure(p = {}) {
 
 // For the Stream Deck plugin (and anything else local): the current song, with a live position.
 let extra = { volume: null, accent: '' };
-function setExtra(e = {}) { extra = { ...extra, ...e }; }
+function setExtra(e = {}) { const was = !!extra.liked; extra = { ...extra, ...e }; if (!!extra.liked !== was) setButtons(); }
 function nowState() {
   const t = cur.track;
   return {

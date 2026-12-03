@@ -1,4 +1,4 @@
-import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero } from './looks.js';
+import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
 
@@ -3671,7 +3671,7 @@ function lookNp(force) {
   const box = lookBox(); if (!box) return;
   paintNp(box, n ? { title: n.name, artist: (n.artists || []).map(a => a.name).join(', '), art: artUrl, paused: n.paused, liked: S.liked, shuffle: n.shuffle, radio: !!CFG.ui.radio } : null);
   lookCarousel();
-  if (n && LK.qFor !== n.id) { LK.qFor = n.id; lookQueue(); lookLyrics(); }
+  if (n && LK.qFor !== n.id) { LK.qFor = n.id; lookQueue(); lookLyrics(); if (S.lookId === 'rewind' && LK.rwFor && LK.rwFor !== n.id) setTimeout(rewindPast, 4000); LK.rwFor = n.id; }
   if (!n) { LK.queue = []; paintQueue(box, [], lookPrev(), { img, svg }); paintNp(box, null); }
 }
 // The queue for the look's Home section: asked for right away (not as a background call, so it
@@ -3734,6 +3734,15 @@ function lookTick() {
   let line = '', next = '';
   if (LK.lines.length && LK.lyrId === n?.id) { let i = LK.lines.length - 1; while (i >= 0 && LK.lines[i].t > p + 150) i--; line = LK.lines[i]?.text || (i >= 0 ? '♪' : ''); next = LK.lines[i + 1]?.text || ''; }
   paintTick(box, { p, d, line, next });
+  const ck = box.querySelector('[data-rw="clock"]'); if (ck) { const v = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); if (ck.textContent !== v) ck.textContent = v; }
+}
+// Rewind: when a song finishes it joins today's timeline without redrawing the whole section.
+async function rewindPast() {
+  const box = lookBox(), row = box?.querySelector('[data-rw="past"]'); if (!row || S.lookId !== 'rewind') return;
+  const items = await histItems().catch(() => []);
+  const tmp = document.createElement('div');
+  tmp.innerHTML = homeHero('rewind', { esc, svg, greet: '', first: '', st: lookStats([]), day: dayInfo(items) });
+  const fresh = tmp.querySelector('[data-rw="past"]'); if (fresh && fresh.innerHTML !== row.innerHTML) row.innerHTML = fresh.innerHTML;
 }
 async function lookHome(alive) {
   const box = $('#hLook'); if (!box) return;
@@ -3744,7 +3753,10 @@ async function lookHome(alive) {
   for (const it of rp?.items || []) { const a = it.track?.album; if (a?.id && !seen.has(a.id)) { seen.add(a.id); albums.push({ id: a.id, name: a.name, artist: (a.artists || []).map(x => x.name).join(', '), image: img(a.images, 300) }); } }
   const h = new Date().getHours();
   const greet = h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  $('#hLook').innerHTML = homeHero(S.lookId, { esc, svg, greet, first: S.me?.display_name?.split(' ')[0] || '', st: lookStats(items), albums, playlists: (S.playlists || []).filter(Boolean), me: S.me?.id });
+  const wall = S.lookId === 'wall' ? wallAlbums(items, albums) : null;
+  LK.wall = wall || [];
+  $('#hLook').innerHTML = homeHero(S.lookId, { esc, svg, greet, first: S.me?.display_name?.split(' ')[0] || '', st: lookStats(items), albums, playlists: (S.playlists || []).filter(Boolean), me: S.me?.id,
+    wall, day: S.lookId === 'rewind' ? dayInfo(items) : null });
   LK.qFor = ''; LK.qKey = ''; lookNp(true); lookTick();
 }
 function lookAction(e) {
@@ -3755,6 +3767,8 @@ function lookAction(e) {
   else if (a === 'radio') { setK('ui.radio', !CFG.ui.radio); lookNp(true); toast(CFG.ui.radio ? 'Keep the music going: on' : 'Keep the music going: off'); }
   else if (a === 'lyrics') openDrawer('lyrics'); else if (a === 'queue') openDrawer('queue'); else if (a === 'full') openFull();
   else if (a === 'wrapped') openWrapped();
+  else if (a === 'wallshuffle') { const w = (LK.wall || []).filter(x => x.id); if (!w.length) return toast('Play some albums first.'); const pick = w[Math.floor(Math.random() * Math.min(w.length, 60))]; playContext('spotify:album:' + pick.id); toast(`Pulled “${pick.name}” off the wall`); }
+  else if (a === 'newtape') openPlDialog(null);
   else if (['stats', 'discover', 'releases', 'timeline'].includes(a)) navigate(a, '');
   else if ((a === 'album' || a === 'playlist') && b.dataset.id) navigate(a, b.dataset.id);
   else if (a === 'artist' && b.dataset.id) navigate('artist', b.dataset.id);

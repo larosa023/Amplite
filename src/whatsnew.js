@@ -1,6 +1,10 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.27.0': [
+    ['Four new looks (palette button → Looks): Wall, a wall of your album covers where the one playing lights up; Orbit, where the songs coming up circle the one playing and a ring fills as it plays; Rewind, your day on a timeline with what you played, what’s on now and what’s next; and Mixtape, a cassette whose reels spin while it plays, with a handwritten tracklist. Each has four color options'],
+    ['Taskbar: hovering Amplite on the taskbar now shows a like button next to previous, play and next'],
+  ],
   '1.26.12': [
     ['Tray card: clicking the tray icon while the card is open now closes it instead of making it flash closed and open again, and fast clicks or double-clicks no longer make it flicker'],
   ],

@@ -29,6 +29,14 @@ export const LOOKS = [
     palettes: [P('Lime', '#0c0c0f', '#18181d', '#f2f2f5', '#d4ff5c', '#f6a6c8'), P('Coral', '#0d0b0b', '#1b1717', '#f5f0ef', '#ff7a59', '#7ee0d2'), P('Ice', '#0a0c10', '#161a21', '#eef3f9', '#7cc4ff', '#d4ff5c'), P('Mono', '#0c0c0c', '#181818', '#f2f2f2', '#ffffff', '#9a9a9a')] },
   { id: 'spotlight', name: 'Spotlight', blurb: 'Cinematic. The album art fills the screen.', fonts: 'Syne:wght@600;700;800&family=Inter:wght@400;500;600;700', ui: 'Inter', display: 'Syne',
     palettes: [P('Ember', '#120708', '#1d0e10', '#ffffff', '#ff8a63', '#ffd2b8'), P('Ocean', '#06111a', '#0d1c28', '#ffffff', '#5ccfff', '#a5ffde'), P('Violet', '#0e0816', '#1a1026', '#ffffff', '#b388ff', '#ff8ad8'), P('Silver', '#0d0d0f', '#18181b', '#ffffff', '#e4e4e7', '#a1a1aa')] },
+  { id: 'wall', name: 'Wall', blurb: 'A wall of your album covers. The one playing lights up.', fonts: 'Archivo:wght@400;500;600;700;800;900', ui: 'Archivo', display: 'Archivo',
+    palettes: [P('Gold', '#08080a', '#111115', '#ffffff', '#ffd166', '#ff8a5c'), P('Ice', '#07090c', '#0f1318', '#ffffff', '#7cc4ff', '#c9bbff'), P('Rose', '#0b0809', '#161013', '#ffffff', '#ff7aa8', '#ffd166'), P('Lime', '#08090a', '#111312', '#ffffff', '#d4ff5c', '#7ee0d2')] },
+  { id: 'orbit', name: 'Orbit', blurb: 'Songs coming up circle the one that’s playing.', fonts: 'Outfit:wght@400;500;600;700;800', ui: 'Outfit', display: 'Outfit',
+    palettes: [P('Cyan', '#05060d', '#0b0d18', '#eef2ff', '#7cf3ff', '#a98bff'), P('Solar', '#0a0605', '#150d0a', '#fff3e8', '#ffb547', '#ff6b4a'), P('Nebula', '#08050f', '#120b1d', '#f3eeff', '#ff7ae0', '#7cf3ff'), P('Aurora', '#040b09', '#0a1612', '#eafff6', '#5dffb0', '#7cc4ff')] },
+  { id: 'rewind', name: 'Rewind', blurb: 'Your day on a timeline: what you played, now, and next.', fonts: 'Manrope:wght@500;600;700;800', ui: 'Manrope', display: 'Manrope',
+    palettes: [P('Dusk', '#0d1220', '#151c2e', '#e8ecf7', '#8fb8ff', '#c9bbff'), P('Daybreak', '#f3f5fa', '#ffffff', '#111827', '#3b6ef5', '#f59e0b'), P('Plum', '#150d1c', '#1f1428', '#f3ecf8', '#d7a6ff', '#ffb38a'), P('Graphite', '#111214', '#1b1c1f', '#ececec', '#f5c451', '#8fb8ff')] },
+  { id: 'mixtape', name: 'Mixtape', blurb: 'A cassette with a handwritten tracklist.', fonts: 'Caveat:wght@500;700&family=Rubik:wght@400;500;600;700;800', ui: 'Rubik', display: 'Rubik', mono: 'Caveat',
+    palettes: [P('Teal tape', '#1f3b3a', '#183130', '#f6efe0', '#e84a3a', '#ffb14a', { a3: '#3e9a8f' }), P('Cherry', '#3a1a1f', '#2e1418', '#f8ece0', '#ffb14a', '#5fb3a8', { a3: '#f6efe0' }), P('Navy', '#1b2440', '#151c33', '#f4eedf', '#ff6b4a', '#ffd166', { a3: '#7cc4ff' }), P('Cream', '#efe6d4', '#e5d9c2', '#1e2a6e', '#e84a3a', '#3e9a8f', { a3: '#ffb14a' })] },
 ];
 export const lookById = id => LOOKS.find(l => l.id === id) || LOOKS[0];
 export const fontsUrl = l => (l.fonts ? G + l.fonts : '');
@@ -60,6 +68,35 @@ export function lookStats(items) {
   return { weekMin: Math.round(week / 60000), weekDays: weekDays.map(m => Math.round(m / 60000)), dayNames, monthMs: month, nightPct: month ? Math.round(night / month * 100) : 0, topArtists, topSongs, streak, share: topArtists[0] && month ? Math.round(topArtists[0].ms / month * 100) : 0 };
 }
 
+// Spotify cover URLs for one album differ only by a size code; compare them by the part after it.
+const artKey = u => { const m = /\/image\/ab67616d0000[0-9a-f]{4}([0-9a-f]+)/i.exec(u || ''); return m ? m[1] : (u || ''); };
+// Album covers for the Wall look: the albums you play most, from your history, plus recent ones.
+export function wallAlbums(items, recent = []) {
+  const m = new Map();
+  for (let i = items.length - 1, n = 0; i >= 0 && n < 6000; i--, n++) {
+    const r = items[i]; if (!r?.image || !/\.scdn\.co\//.test(r.image)) continue;
+    const k = r.albumId || artKey(r.image), a = m.get(k) || m.set(k, { id: r.albumId || '', image: r.image.replace(/(ab67616d0000)(4851|b273)/, '$11e02'), name: r.album || r.title, artist: r.artist || '', n: 0 }).get(k);
+    a.n++;
+  }
+  for (const a of recent) { const k = a.id || artKey(a.image); if (a.image && !m.has(k)) m.set(k, { ...a, n: 1 }); }
+  return [...m.values()].sort((a, b) => b.n - a.n).slice(0, 140);
+}
+// Rewind: today's plays, and a song from this day a year (or a month, or a week) ago.
+export function dayInfo(items) {
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.getTime() / 1000;
+  const today = []; let ms = 0;
+  for (let i = items.length - 1; i >= 0; i--) { const r = items[i]; if (!r?.ts || r.ts < t0) break; today.unshift(r); ms += r.ms || r.duration || 0; }
+  const back = (label, days) => {
+    const a = new Date(d0); if (days === 365) a.setFullYear(a.getFullYear() - 1); else a.setDate(a.getDate() - days);
+    const s = a.getTime() / 1000, e2 = s + 86400, c = new Map();
+    for (const r of items) { if (r.ts < s) continue; if (r.ts >= e2) break; const k = (r.title || '') + '|' + (r.artist || ''); const x = c.get(k) || c.set(k, { ...r, n: 0 }).get(k); x.n++; }
+    const top = [...c.values()].sort((x, y) => y.n - x.n)[0];
+    return top ? { label, song: top } : null;
+  };
+  const then = back('One year ago today', 365) || back('One month ago today', 30) || back('One week ago today', 7);
+  return { today, todayMs: ms, then };
+}
+
 const fmt = ms => { const s = Math.max(0, Math.floor((ms || 0) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -82,6 +119,11 @@ export function paintNp(root, np) {
   root.querySelectorAll('[data-np="shuffle"]').forEach(x => x.classList.toggle('on', !!np?.shuffle));
   root.querySelectorAll('[data-np="radio"]').forEach(x => x.classList.toggle('on', !!np?.radio));
   root.querySelectorAll('.lk').forEach(x => x.classList.toggle('lk-idle', !np));
+  const ak = np?.art ? artKey(np.art) : '';
+  // Light up one copy of the playing album on the Wall (the one nearest the middle of the wall).
+  const wt = [...root.querySelectorAll('.lk-wt')], hits = ak ? wt.filter(x => x.dataset.k === ak) : [];
+  const pick = hits.length ? hits.reduce((b, x) => Math.abs(wt.indexOf(x) - 42) < Math.abs(wt.indexOf(b) - 42) ? x : b) : null;
+  wt.forEach(x => x.classList.toggle('lit', x === pick));
 }
 // Song position and the current lyric line, several times a second.
 export function paintTick(root, t) {
@@ -106,7 +148,7 @@ export function paintQueue(root, q, prev, X) {
     const kind = box.dataset.npQ, n = +box.dataset.n || 5, list = items.slice(0, n);
     let html = '';
     if (kind === 'carousel') return; // see paintCarousel
-    if (!list.length) html = `<p class="lk-qempty">${kind === 'set' ? 'No more acts announced.' : 'Nothing queued up.'}</p>`;
+    if (!list.length) html = `<p class="lk-qempty">${kind === 'set' ? 'No more acts announced.' : kind === 'tape' ? 'Side A ends here.' : 'Nothing queued up.'}</p>`;
     else if (kind === 'list') html = list.map(t => `<button class="lk-q" data-lk="qplay" data-uri="${e(t.uri)}">${im(cover(t))}<span class="lk-qt"><b>${e(t.name)}</b><span>${e(by(t))}</span></span><small>${fmt(t.duration_ms)}</small></button>`).join('');
     else if (kind === 'side') html = list.map((t, i) => `<button class="lk-li" data-lk="qplay" data-uri="${e(t.uri)}"><em>A${i + 2}</em><b>${e(t.name)}</b><span>${e(by(t))}</span><i></i><small>${fmt(t.duration_ms)}</small></button>`).join('');
     else if (kind === 'set') {
@@ -114,6 +156,11 @@ export function paintQueue(root, q, prev, X) {
       html = list.map(t => { const tm = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); at += t.duration_ms || 0; return `<button class="lk-set" data-lk="qplay" data-uri="${e(t.uri)}"><span>${e(tm)}</span><b>${e((t.artists?.[0]?.name || '').toUpperCase())}</b><small>${e(t.name)}</small></button>`; }).join('');
     } else if (kind === 'covers') html = list.map(t => `<button class="lk-qc" data-lk="qplay" data-uri="${e(t.uri)}">${im(big(t))}<span>${e(t.name)} · ${e(t.artists?.[0]?.name || '')}</span></button>`).join('');
     else if (kind === 'shelf') html = list.map((t, i) => `<button class="lk-rec-out" data-lk="qplay" data-uri="${e(t.uri)}" style="--r:${[-2, 1.5, -1, 2, -1.5, 1, -2.5, 1.5][i % 8]}deg" title="Play ${e(t.name)}">${im(big(t))}<small>${e(t.name)} · ${e(t.artists?.[0]?.name || '')}</small></button>`).join('');
+    else if (kind === 'orbit') html = list.map((t, i) => `<button class="lk-ob" data-lk="qplay" data-uri="${e(t.uri)}" style="--i:${i};--n:${list.length}" title="Play ${e(t.name)} · ${e(t.artists?.[0]?.name || '')}"><span class="lk-ob-in">${im(big(t))}<small>${e(t.name)}</small></span></button>`).join('');
+    else if (kind === 'when') {
+      let at = Date.now() + Math.max(0, (X.left || 0));
+      html = list.map((t, i) => { const tm = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); at += t.duration_ms || 0; return `<button class="lk-rw lk-rw-next" data-lk="qplay" data-uri="${e(t.uri)}" style="--s:${Math.max(64, 112 - i * 16)}px">${im(big(t))}<b>${e(t.name)}</b><small>at ${e(tm)}</small></button>`; }).join('');
+    } else if (kind === 'tape') html = list.map((t, i) => `<button class="lk-tl" data-lk="qplay" data-uri="${e(t.uri)}"><em>${i + 2}.</em><b>${e(t.name)}</b><span>${e(t.artists?.[0]?.name || '')}</span></button>`).join('');
     else if (kind === 'mini') html = list.map(t => `<button class="lk-qm" data-lk="qplay" data-uri="${e(t.uri)}"><span class="lk-qt"><b>${e(t.name)}</b><span>${e(by(t))}</span></span>${im(cover(t))}</button>`).join('');
     box.innerHTML = html;
   });
@@ -279,6 +326,50 @@ export function homeHero(id, X) {
     ${prog()}
     ${ctl('big', true)}
     <div class="lk-sp-foot">${lyr('lk-sp-lyr')}<div class="lk-sp-next"><span class="lk-kick">Coming up</span><div data-np-q="mini" data-n="3"></div></div></div></section>`;
+
+  if (id === 'wall') {
+    const W = X.wall || [], tiles = [];
+    if (W.length) for (let i = 0; i < 96; i++) tiles.push(W[(i * 7 + (i >> 3)) % W.length]);
+    return `<section class="lk lk-wall">
+    <div class="lk-wall-bg" aria-hidden="true"><div class="lk-wall-grid">${tiles.map((a, i) => `<i class="lk-wt" data-k="${esc(artKey(a.image))}" style="--o:${(0.3 + ((i * 13) % 5) / 12).toFixed(2)}"><img src="${esc(a.image)}" alt="" loading="lazy"></i>`).join('')}</div></div>
+    <div class="lk-wall-np">${art()}<div class="lk-npt"><span class="lk-kick">Now playing · lit up on your wall</span><b class="lk-title" data-np="title"></b><span class="lk-artist" data-np="artist"></span>
+      ${prog()}
+      <div class="lk-ctl">${btn('prev', 'prev', 'Previous', 'lk-ring')}${playBtn('big')}${btn('next', 'next', 'Next', 'lk-ring')}${W.length ? '<button class="lk-tbtn" data-lk="wallshuffle">Shuffle the wall</button>' : ''}${btn('like', 'heart', 'Save to Liked Songs', 'lk-tog lk-like lk-ring', 'like')}</div></div></div>
+    <div class="lk-wall-next"><div class="lk-wall-h"><h2>Up next</h2><span>${W.length ? `${W.length} album${W.length === 1 ? '' : 's'} on your wall` : 'Play some albums and they go up on your wall'}</span></div><div data-np-q="covers" data-n="6"></div></div></section>`;
+  }
+
+  if (id === 'orbit') return `<section class="lk lk-orbit">
+    <div class="lk-orb-sys"><i class="lk-orb-r1" aria-hidden="true"></i><i class="lk-orb-r2" aria-hidden="true"></i>
+      <div class="lk-orb-spin" data-np-q="orbit" data-n="8"></div>
+      <div class="lk-orb-core"><i class="lk-orb-ring" data-np="bar" aria-hidden="true"></i>${art('lk-orb-art')}</div></div>
+    <div class="lk-orb-side"><span class="lk-kick">In the center</span><b class="lk-title" data-np="title"></b><span class="lk-artist" data-np="artist"></span>
+      <span class="lk-orb-time"><span data-np="cur">0:00</span> / <span data-np="dur">0:00</span></span>
+      <div class="lk-ctl">${btn('prev', 'prev', 'Previous', 'lk-ring')}${playBtn('big')}${btn('next', 'next', 'Next', 'lk-ring')}${btn('like', 'heart', 'Save to Liked Songs', 'lk-tog lk-like lk-ring', 'like')}</div>
+      <p class="lk-orb-note">Songs coming up circle the one that’s playing, closest first. Click one to jump to it. The ring fills as the song plays.</p>
+      ${lyr('lk-orb-lyr')}</div></section>`;
+
+  if (id === 'rewind') {
+    const D = X.day || { today: [], todayMs: 0 }, past = D.today.slice(-6), now = new Date();
+    const pastHtml = past.map((r, i) => `<button class="lk-rw lk-rw-past" data-lk="song" data-uri="${esc(r.uri || '')}" data-q="${esc((r.artist || '') + ' ' + (r.title || ''))}" style="--s:${70 + (i + 6 - past.length) * 10}px;--o:${(0.5 + (i + 6 - past.length) * 0.09).toFixed(2)}"><span class="lk-qa">${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : `<span class="lk-art-ph">${svg('music')}</span>`}</span><b>${esc(r.title)}</b><small>${esc(new Date(r.ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</small></button>`).join('');
+    const th = D.then;
+    return `<section class="lk lk-rewind">
+    <header class="lk-rw-head"><div><span class="lk-kick">${esc(now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }))}</span><h1>Your day, so far and what’s next</h1></div>
+      <div class="lk-row"><button class="lk-tbtn" data-lk="timeline">Your timeline</button><button class="lk-tbtn" data-lk="stats">Stats</button></div></header>
+    <div class="lk-rw-line"><div class="lk-rw-past-row" data-rw="past">${pastHtml || '<p class="lk-qempty">Songs you play today line up here.</p>'}</div>
+      <div class="lk-rw-now"><span class="lk-rw-badge">Now · <span data-rw="clock">${esc(now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</span></span>${art()}<b class="lk-title" data-np="title"></b><span class="lk-artist"><span data-np="artist"></span> · <span data-np="cur">0:00</span> of <span data-np="dur">0:00</span></span></div>
+      <div class="lk-rw-next-row" data-np-q="when" data-n="3"></div></div>
+    <footer class="lk-rw-foot"><div class="lk-rw-card lk-ctl">${btn('prev', 'prev', 'Previous')}${playBtn()}${btn('next', 'next', 'Next')}</div>
+      <div class="lk-rw-card"><span class="lk-kick">Today</span><b>${D.today.length ? `${fmtMin(Math.round(D.todayMs / 60000))} · ${D.today.length} song${D.today.length === 1 ? '' : 's'}` : 'Nothing yet'}</b></div>
+      <div class="lk-rw-card lk-rw-then">${th ? `<span class="lk-kick">${esc(th.label)}</span><button data-lk="song" data-uri="${esc(th.song.uri || '')}" data-q="${esc((th.song.artist || '') + ' ' + (th.song.title || ''))}">You were ${th.song.n > 2 ? 'looping' : 'playing'} “${esc(th.song.title)}” by ${esc(th.song.artist)}. <u>Play it again?</u></button>` : `<span class="lk-kick">This day before</span><span>Keep listening and Rewind will remind you what you played on this day.</span>`}</div></footer></section>`;
+  }
+
+  if (id === 'mixtape') return `<section class="lk lk-mixtape"><div class="lk-mx-top">
+    <div class="lk-mx-deck"><div class="lk-tape" data-np="play" aria-hidden="true"><div class="lk-label"><i class="lk-st s1"></i><i class="lk-st s2"></i><i class="lk-st s3"></i>
+        <b class="lk-mx-t"><span data-np="title"></span> ♥</b><span class="lk-mx-a"><span data-np="artist"></span> · side A</span><em class="lk-mx-side">A</em>
+        <div class="lk-window"><i class="lk-reel"></i><i class="lk-reel"></i></div></div><div class="lk-tape-foot"></div><i class="lk-screw a"></i><i class="lk-screw b"></i><i class="lk-screw c"></i><i class="lk-screw d"></i></div>
+      <div class="lk-mx-ctl">${btn('prev', 'prev', 'Previous', 'lk-sq')}${playBtn('lk-sq')}${btn('next', 'next', 'Next', 'lk-sq')}${prog()}</div></div>
+    <div class="lk-mx-card"><span class="lk-kick">Side A · up next</span><div data-np-q="tape" data-n="7"></div><button class="lk-mx-flip" data-lk="queue">← flip for side B</button></div></div>
+    <div class="lk-mx-make"><b>Make a tape</b><span>Pick some songs and name it. It becomes a playlist you can share.</span><button class="lk-tbtn lk-main" data-lk="newtape">Start a mixtape</button></div></section>`;
 
   return '';
 }
