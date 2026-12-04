@@ -115,6 +115,8 @@ export function paintNp(root, np) {
     x.src = np.art;
   });
   root.querySelectorAll('[data-np="play"]').forEach(x => x.classList.toggle('on', !!np && !np.paused));
+  // One class on the section for "music is playing" (cheaper than :has() selectors, which re-check on every update).
+  root.querySelectorAll('.lk').forEach(x => x.classList.toggle('lk-on', !!np && !np.paused));
   root.querySelectorAll('[data-np="like"]').forEach(x => x.classList.toggle('on', !!np?.liked));
   root.querySelectorAll('[data-np="shuffle"]').forEach(x => x.classList.toggle('on', !!np?.shuffle));
   root.querySelectorAll('[data-np="radio"]').forEach(x => x.classList.toggle('on', !!np?.radio));

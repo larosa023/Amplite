@@ -136,7 +136,7 @@ html[data-look="nocturne"] #npBg i.on { opacity:.38; }
 html[data-look="spotlight"] #npBg i { filter:blur(70px) saturate(1.6); }
 html[data-look="spotlight"] #npBg i.on { opacity:.85; }
 html[data-look="nocturne"] .app > *:not(#npBg), html[data-look="spotlight"] .app > *:not(#npBg) { position:relative; z-index:1; }
-html[data-look="nocturne"] .sidebar, html[data-look="nocturne"] .main { background:color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter:blur(24px); border-radius:22px; border:1px solid color-mix(in srgb, var(--text) 7%, transparent); }
+html[data-look="nocturne"] .sidebar, html[data-look="nocturne"] .main { background:color-mix(in srgb, var(--panel) 78%, transparent); border-radius:22px; border:1px solid color-mix(in srgb, var(--text) 7%, transparent); }
 html[data-look="nocturne"] .brand-name { font-weight:800; letter-spacing:-.03em; text-transform:lowercase; }
 html[data-look="nocturne"] .nav-item { border-radius:12px; }
 html[data-look="nocturne"] .nav-item.active { background:color-mix(in srgb, var(--accent) 16%, transparent); color:var(--accent); }
@@ -146,7 +146,7 @@ html[data-look="nocturne"] .hero h1, html[data-look="nocturne"] .lib-head h1 { f
 html[data-look="nocturne"] .card { background:transparent; border-radius:18px; }
 html[data-look="nocturne"] .card:hover { background:color-mix(in srgb, var(--text) 6%, transparent); }
 html[data-look="nocturne"] .card img, html[data-look="nocturne"] .card .ph { border-radius:16px; box-shadow:0 16px 40px #0007; }
-html[data-look="nocturne"] .player { background:color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter:blur(24px); border-radius:22px; border:1px solid color-mix(in srgb, var(--text) 7%, transparent); }
+html[data-look="nocturne"] .player { background:color-mix(in srgb, var(--panel) 78%, transparent); border-radius:22px; border:1px solid color-mix(in srgb, var(--text) 7%, transparent); }
 html[data-look="nocturne"] .play-btn { background:var(--accent); color:var(--on-accent); box-shadow:0 8px 24px color-mix(in srgb, var(--accent) 40%, transparent); }
 html[data-look="nocturne"] .np-art { border-radius:10px; }
 
@@ -273,7 +273,7 @@ html[data-look="mosaic"] .np-art { border-radius:12px; }
 
 /* ======================= SPOTLIGHT ======================= */
 html[data-look="spotlight"] .app::after { content:''; position:fixed; inset:0; background:linear-gradient(180deg, color-mix(in srgb, var(--bg) 22%, transparent), color-mix(in srgb, var(--bg) 70%, transparent)); pointer-events:none; z-index:0; }
-html[data-look="spotlight"] .sidebar, html[data-look="spotlight"] .player { background:color-mix(in srgb, var(--bg) 45%, transparent); backdrop-filter:blur(26px); border-radius:20px; border:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+html[data-look="spotlight"] .sidebar, html[data-look="spotlight"] .player { background:color-mix(in srgb, var(--bg) 55%, transparent); border-radius:20px; border:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
 html[data-look="spotlight"] .main { background:color-mix(in srgb, var(--bg) 12%, transparent); border-radius:20px; border:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
 html[data-look="spotlight"] .brand-name { font-weight:800; text-transform:lowercase; letter-spacing:-.02em; }
 html[data-look="spotlight"] .nav-item { border-radius:12px; }
@@ -365,8 +365,8 @@ html[data-look="spotlight"] .play-btn { background:var(--text); color:var(--bg);
 .lk-crate .lk-vinyl { position:absolute; right:0; top:4%; height:92%; aspect-ratio:1; border-radius:50%; background:repeating-radial-gradient(circle at 50% 50%, #1b1512 0 2px, #2a221d 2px 4px); box-shadow:0 14px 30px #0006; animation:lkSpin 6s linear infinite; animation-play-state:paused; }
 .lk-crate .lk-vinyl i { position:absolute; inset:34%; border-radius:50%; background:var(--accent); }
 .lk-crate .lk-vinyl i::after { content:''; position:absolute; inset:44%; border-radius:50%; background:var(--bg); }
-.lk-crate:has([data-np="play"].on) .lk-vinyl, .lk-room:has([data-np="play"].on) .lk-rec { animation-play-state:running; }
-@keyframes lkSpin { to { transform:rotate(360deg); } }
+.lk-crate.lk-on .lk-vinyl, .lk-room.lk-on .lk-rec { animation-play-state:running; }
+
 .lk-crate .lk-notes { display:flex; flex-direction:column; gap:10px; min-width:0; }
 .lk-crate .lk-kick { font-family:var(--font-ui); letter-spacing:.22em; }
 .lk-crate .lk-title { font-size:clamp(36px, 4.6vw, 64px); }
@@ -412,7 +412,7 @@ html[data-look="spotlight"] .play-btn { background:var(--text); color:var(--bg);
 .lk-nocturne .lk-wave i { flex:1; height:var(--h); border-radius:2px; background:color-mix(in srgb, var(--text) 18%, transparent); }
 .lk-nocturne .lk-w1 { clip-path:inset(0 calc(100% - var(--p, 0%)) 0 0); }
 .lk-nocturne .lk-w1 i { background:var(--accent); }
-.lk-nocturne:has([data-np="play"].on) .lk-wave i { animation:lkWave 1.2s ease-in-out infinite alternate; }
+.lk-nocturne.lk-on .lk-wave i { animation:lkWave 1.2s ease-in-out infinite alternate; }
 .lk-nocturne .lk-wave i:nth-child(3n) { animation-delay:-.4s !important; } .lk-nocturne .lk-wave i:nth-child(3n+1) { animation-delay:-.8s !important; }
 @keyframes lkWave { to { transform:scaleY(.55); } }
 .lk-nocturne .lk-btn:not(.lk-play):hover { background:color-mix(in srgb, var(--text) 8%, transparent); }
@@ -716,7 +716,7 @@ html[data-look="signal"] .side-scroll .side-head, html[data-look="marquee"] .sid
 
 /* ======================= WALL ======================= */
 html[data-look="wall"] .app { padding:12px; gap:12px; }
-html[data-look="wall"] .sidebar, html[data-look="wall"] .player { background:color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter:blur(20px); border:1px solid color-mix(in srgb, var(--text) 8%, transparent); border-radius:18px; }
+html[data-look="wall"] .sidebar, html[data-look="wall"] .player { background:color-mix(in srgb, var(--panel) 86%, transparent); border:1px solid color-mix(in srgb, var(--text) 8%, transparent); border-radius:18px; }
 html[data-look="wall"] .main { background:var(--bg); border-radius:18px; }
 html[data-look="wall"] .brand-name { font-weight:900; letter-spacing:-.03em; text-transform:lowercase; }
 html[data-look="wall"] .nav-item { border-radius:10px; font-weight:600; }
@@ -765,7 +765,7 @@ html[data-look="orbit"] .hero { background:radial-gradient(circle at 20% 30%, co
 html[data-look="orbit"] .card { background:transparent; }
 html[data-look="orbit"] .card:hover { background:color-mix(in srgb, var(--text) 6%, transparent); }
 html[data-look="orbit"] .card img, html[data-look="orbit"] .card .ph { border-radius:50%; box-shadow:0 10px 30px #0009, 0 0 0 2px color-mix(in srgb, var(--text) 12%, transparent); }
-html[data-look="orbit"] .player { background:color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter:blur(20px); border-top:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+html[data-look="orbit"] .player { background:color-mix(in srgb, var(--bg) 90%, transparent); border-top:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
 html[data-look="orbit"] .play-btn { background:var(--accent); color:var(--on-accent); box-shadow:0 0 24px color-mix(in srgb, var(--accent) 50%, transparent); }
 html[data-look="orbit"] .np-art { border-radius:50%; }
 html[data-look="orbit"] .seek .bar-fill, html[data-look="orbit"] .seek .fill { box-shadow:0 0 8px var(--accent); }
@@ -912,3 +912,8 @@ html[data-look="mixtape"] .np-art { border-radius:4px; }
 /* see-through sidebars get the frosted sticky header too */
 html[data-look="wall"] .side-scroll .side-head { background:transparent; backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); }
 html[data-look="wall"] .side-scroll .side-head.stuck { background:color-mix(in srgb, var(--panel) 94%, transparent); border-radius:10px; box-shadow:0 10px 14px -10px rgba(0,0,0,.55); }
+
+/* Smoothness: things that spin or fade forever get their own GPU layer, so they never make the page redraw. */
+.lk-vinyl, .lk-rec, .lk-reel, .lk-orb-spin, .lk-ob-in, .lk-wave i { will-change:transform; }
+#npBg i { will-change:opacity; }
+.lk-wall-bg, .lk-orb-sys, .lk-tape { contain:layout paint; }
