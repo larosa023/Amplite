@@ -2024,7 +2024,22 @@ const ART = new Map();
 function artistData(id) {
   const c = ART.get(id); if (c && Date.now() - c.at < 600e3) return c;
   const ar = api(`/artists/${id}`);
-  const groups = Promise.all(GROUPS.map(([g]) => pageAll(`/artists/${id}/albums`, { include_groups: g, limit: 10 }, g === 'appears_on' ? 30 : 100).catch(() => [])));
+  // Releases one group at a time (fewer requests at once), retrying a failed group after a pause.
+  // If one still fails, the page offers a Retry instead of showing an empty discography.
+  const groups = (async () => {
+    const out = [];
+    for (const [g] of GROUPS) {
+      let list = null;
+      for (let i = 0; i < 3 && !list; i++) {
+        try { list = await pageAll(`/artists/${id}/albums`, { include_groups: g, limit: 10 }, g === 'appears_on' ? 30 : 100); }
+        catch (e) { if (i < 2) await sleep(e?.status === 429 ? 3000 : 900); }
+      }
+      if (!list) { ART.delete(id); throw new Error('releases'); }
+      out.push(list);
+    }
+    return out;
+  })();
+  groups.catch(() => {});
   const popular = ar.then(a => api('/search', { query: { q: `artist:"${a.name.replace(/"/g, '')}"`, type: 'track', market: 'from_token', limit: 10 } }))
     .then(d => (d.tracks?.items || []).map(norm).filter(t => t && t.artists.some(a => a.id === id))).catch(() => []);
   const listeners = IS_APP ? (window.amplite.artistListeners?.(id) || Promise.resolve(null)).catch(() => null) : Promise.resolve(null);
@@ -2038,7 +2053,7 @@ let artHoverT = 0;
 document.addEventListener('pointerover', e => {
   const a = e.target.closest?.('[data-open^="artist:"]'); if (!a) return;
   clearTimeout(artHoverT);
-  artHoverT = setTimeout(() => { const id = a.dataset.open.slice(7); if (id) artistData(id); }, 120);
+  artHoverT = setTimeout(() => { const id = a.dataset.open.slice(7); if (id && !rateLimited()) api(`/artists/${id}`).catch(() => {}); }, 200);
 }, { passive: true });
 const skelRows = n => `<div class="skel-rows">${Array.from({ length: n }, () => '<div class="skel-row"><i></i><b></b><span></span></div>').join('')}</div>`;
 const skelCards = n => `<div class="grid">${Array.from({ length: n }, () => '<div class="skel-card"><i></i><b></b><span></span></div>').join('')}</div>`;
@@ -2115,6 +2130,11 @@ async function viewArtist(el, id, alive) {
     artistHistory(ar.name).then(h => { if (alive()) renderArtistYou(ar, h, popular); });
   });
   // 3) releases
+  D.groups.catch(() => {
+    const ds = $('#artDiscSec'); if (!ds || !alive()) return;
+    ds.innerHTML = `<div class="sec-head"><h2>Discography</h2></div><p class="muted">Spotify didn’t send ${esc(ar.name)}’s releases just now. <button class="link-btn" data-art-retry>Try again</button></p>`;
+    ds.querySelector('[data-art-retry]').addEventListener('click', () => { ART.delete(id); navigate('artist', id, false); });
+  });
   D.groups.then(groups => {
     if (!alive()) return;
     const rel = groups.map(list => [...list].sort((a, b) => (b.release_date || '').localeCompare(a.release_date || '')));
