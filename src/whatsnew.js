@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.27.4': [
+    ['Artist releases load faster (two groups at a time)'],
+  ],
   '1.27.3': [
     ['Fixed: an artist’s discography and latest release could come up empty. Releases now load one group at a time and retry if Spotify hiccups, and if they still can’t load you get a “Try again” link instead of an empty page'],
   ],

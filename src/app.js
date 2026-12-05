@@ -2027,16 +2027,15 @@ function artistData(id) {
   // Releases one group at a time (fewer requests at once), retrying a failed group after a pause.
   // If one still fails, the page offers a Retry instead of showing an empty discography.
   const groups = (async () => {
-    const out = [];
-    for (const [g] of GROUPS) {
-      let list = null;
-      for (let i = 0; i < 3 && !list; i++) {
-        try { list = await pageAll(`/artists/${id}/albums`, { include_groups: g, limit: 10 }, g === 'appears_on' ? 30 : 100); }
+    const one = async g => {
+      for (let i = 0; i < 3; i++) {
+        try { return await pageAll(`/artists/${id}/albums`, { include_groups: g, limit: 10 }, g === 'appears_on' ? 30 : 100); }
         catch (e) { if (i < 2) await sleep(e?.status === 429 ? 3000 : 900); }
       }
-      if (!list) { ART.delete(id); throw new Error('releases'); }
-      out.push(list);
-    }
+      ART.delete(id); throw new Error('releases');
+    };
+    const out = [];
+    for (let i = 0; i < GROUPS.length; i += 2) out.push(...await Promise.all(GROUPS.slice(i, i + 2).map(([g]) => one(g)))); // two at a time
     return out;
   })();
   groups.catch(() => {});
