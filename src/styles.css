@@ -1514,3 +1514,14 @@ input:focus-visible, select:focus-visible { outline:none; border-color:var(--acc
 .pls-add > div { flex:1 1 320px; display:flex; flex-direction:column; gap:4px; font-size:13px; line-height:1.4; }
 .pls-add input { flex:1 1 260px; height:38px; padding:0 12px; border-radius:10px; border:1px solid var(--line, rgba(255,255,255,.12)); background:var(--bg); color:var(--text); font:inherit; }
 .pls-add input:focus { outline:2px solid var(--accent); outline-offset:1px; }
+
+/* Loading placeholders and fade-ins (artist pages fill in piece by piece instead of all at once) */
+@keyframes skelPulse { 50% { opacity:.45; } }
+.skel-rows { display:flex; flex-direction:column; gap:6px; margin-top:6px; }
+.skel-row { display:grid; grid-template-columns:40px minmax(0,1fr) 120px; align-items:center; gap:14px; height:52px; padding:0 10px; }
+.skel-row i, .skel-row b, .skel-row span, .skel-card i, .skel-card b, .skel-card span, .skel-stat { display:block; border-radius:6px; background:color-mix(in srgb, var(--text) 9%, transparent); animation:skelPulse 1.3s ease-in-out infinite; }
+.skel-row i { width:40px; height:40px; } .skel-row b { height:12px; width:55%; } .skel-row span { height:10px; width:70%; justify-self:end; }
+.skel-card { display:flex; flex-direction:column; gap:8px; padding:10px; } .skel-card i { aspect-ratio:1; border-radius:8px; } .skel-card b { height:12px; width:80%; } .skel-card span { height:10px; width:50%; }
+.skel-stat { width:150px; height:16px; }
+.fade-in { animation:viewIn .35s ease both; }
+@media (prefers-reduced-motion: reduce) { .fade-in, .skel-row *, .skel-card *, .skel-stat { animation:none !important; } }

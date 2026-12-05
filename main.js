@@ -227,6 +227,22 @@ ipcMain.on('quit', () => app.quit());
 ipcMain.handle('startup-mode', () => startupMode);
 // Synced lyrics from LRCLIB (free, public). Fetched here so the page needs no extra permissions.
 // Name + cover for a playlist the Web API hides (Blends, Daylists, Spotify mixes), from Spotify's public embed info.
+// Monthly listeners: the Web API doesn't give them, but Spotify's public artist page says them in its description.
+const LISTENERS = new Map();
+ipcMain.handle('artist-listeners', async (_e, id) => {
+  if (!/^[A-Za-z0-9]{10,40}$/.test(String(id || ''))) return null;
+  const c = LISTENERS.get(id); if (c && Date.now() - c.at < 6 * 3600e3) return c.v;
+  try {
+    const { net } = require('electron');
+    const r = await net.fetch('https://open.spotify.com/artist/' + id, { headers: { 'Accept-Language': 'en-US,en;q=0.9' } });
+    if (!r.ok) return null;
+    const html = (await r.text()).slice(0, 200000);
+    const m = /([\d.,]+\s*[KMB]?)\s+monthly listeners/i.exec(html);
+    const v = m ? m[1].replace(/\s+/g, '') : null;
+    LISTENERS.set(id, { v, at: Date.now() });
+    return v;
+  } catch { return null; }
+});
 ipcMain.handle('pl-info', async (_e, id) => {
   if (!/^[A-Za-z0-9]{10,40}$/.test(String(id || ''))) return null;
   try {

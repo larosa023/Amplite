@@ -734,6 +734,7 @@ async function startPlayback(body) {
 // from the sidebar) and swaps its songs each time, then plays it like any other playlist.
 async function playViaPlaylist(dev, body) {
   const uris = body.uris.slice(0, 100), at = Math.min(body.offset?.position || 0, uris.length - 1);
+  const mySeq = S.playSeq;
   let id = store.get('queuePl', '');
   const fill = () => api(`/playlists/${id}/items`, { method: 'PUT', body: { uris } });
   try { if (!id) throw Object.assign(new Error('none'), { status: 404 }); await fill(); }
@@ -743,8 +744,25 @@ async function playViaPlaylist(dev, body) {
     id = pl.id; store.set('queuePl', id); await fill();
     S.playlists = (S.playlists || []).filter(p => p?.id !== id);
   }
-  await api('/me/player/play', { method: 'PUT', query: dev ? { device_id: dev } : undefined, body: { context_uri: `spotify:playlist:${id}`, offset: { position: Math.max(0, at) }, ...(body.position_ms ? { position_ms: body.position_ms } : {}) } });
+  if (mySeq !== S.playSeq) return; // you picked something else while the list was being filled
+  const want = uris[Math.max(0, at)];
+  const go = () => api('/me/player/play', { method: 'PUT', query: dev ? { device_id: dev } : undefined, body: { context_uri: `spotify:playlist:${id}`, offset: { position: Math.max(0, at) }, ...(body.position_ms ? { position_ms: body.position_ms } : {}) } });
+  try { await go(); } catch (e) { if (e.status >= 500 || e.status === 404 || e.status === 400) { await sleep(900); if (mySeq !== S.playSeq) return; await go(); } else throw e; }
   pollSoon(600); pollSoon(1800);
+  // Spotify sometimes plays its cached copy of the playlist from before it was refilled, which starts the
+  // previous song instead of the one you picked. Check what actually started, and start it again if wrong.
+  confirmStarted(want, mySeq, go);
+}
+async function confirmStarted(want, mySeq, again) {
+  for (let i = 0; i < 4; i++) {
+    await sleep(i ? 1200 : 900);
+    if (mySeq !== S.playSeq) return;
+    const d = await api('/me/player', { query: { additional_types: 'episode' } }).catch(() => null);
+    const got = d?.item?.uri, linked = d?.item?.linked_from?.uri;
+    if (!d?.item || got === want || linked === want) return;
+    if (i === 3) return;
+    try { await again(); pollSoon(700); } catch { return; }
+  }
 }
 const playContext = (context_uri, offsetUri) => startPlayback(offsetUri ? { context_uri, offset: { uri: offsetUri } } : { context_uri });
 function playUris(uris, idx = 0) {
@@ -2000,70 +2018,72 @@ async function spotifyArtistByName(name) {
 const relDate = d => { if (!d) return ''; const p = d.split('-'); return p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : p[0]; };
 const GROUPS = [['album', 'Albums'], ['single', 'Singles & EPs'], ['compilation', 'Compilations'], ['appears_on', 'Appears on']];
 
+// Artist pages: everything they need is fetched once and kept for 10 minutes, and starts loading
+// the moment you hover an artist link, so opening one (or going back to it) is close to instant.
+const ART = new Map();
+function artistData(id) {
+  const c = ART.get(id); if (c && Date.now() - c.at < 600e3) return c;
+  const ar = api(`/artists/${id}`);
+  const groups = Promise.all(GROUPS.map(([g]) => pageAll(`/artists/${id}/albums`, { include_groups: g, limit: 10 }, g === 'appears_on' ? 30 : 100).catch(() => [])));
+  const popular = ar.then(a => api('/search', { query: { q: `artist:"${a.name.replace(/"/g, '')}"`, type: 'track', market: 'from_token', limit: 10 } }))
+    .then(d => (d.tracks?.items || []).map(norm).filter(t => t && t.artists.some(a => a.id === id))).catch(() => []);
+  const listeners = IS_APP ? (window.amplite.artistListeners?.(id) || Promise.resolve(null)).catch(() => null) : Promise.resolve(null);
+  const e = { at: Date.now(), ar, groups, popular, listeners };
+  ar.catch(() => ART.delete(id));
+  ART.set(id, e);
+  if (ART.size > 40) ART.delete(ART.keys().next().value);
+  return e;
+}
+let artHoverT = 0;
+document.addEventListener('pointerover', e => {
+  const a = e.target.closest?.('[data-open^="artist:"]'); if (!a) return;
+  clearTimeout(artHoverT);
+  artHoverT = setTimeout(() => { const id = a.dataset.open.slice(7); if (id) artistData(id); }, 120);
+}, { passive: true });
+const skelRows = n => `<div class="skel-rows">${Array.from({ length: n }, () => '<div class="skel-row"><i></i><b></b><span></span></div>').join('')}</div>`;
+const skelCards = n => `<div class="grid">${Array.from({ length: n }, () => '<div class="skel-card"><i></i><b></b><span></span></div>').join('')}</div>`;
+
 async function viewArtist(el, id, alive) {
-  const ar = await api(`/artists/${id}`);
-  // Releases (each group separately, newest first) and popular songs in parallel.
-  const [groups, popular] = await Promise.all([
-    Promise.all(GROUPS.map(([g]) => pageAll(`/artists/${id}/albums`, { include_groups: g, limit: 10 }, g === 'appears_on' ? 30 : 100).catch(() => []))),
-    api('/search', { query: { q: `artist:"${ar.name.replace(/"/g, '')}"`, type: 'track', market: 'from_token', limit: 10 } })
-      .then(d => (d.tracks?.items || []).map(norm).filter(t => t && t.artists.some(a => a.id === id))).catch(() => []),
-  ]);
+  const D = artistData(id);
+  const ar = await D.ar;
   if (!alive()) return;
-  const rel = groups.map(list => [...list].sort((a, b) => (b.release_date || '').localeCompare(a.release_date || '')));
-  const own = [...rel[0], ...rel[1]].sort((a, b) => (b.release_date || '').localeCompare(a.release_date || ''));
-  const latest = own[0];
-  const photo = img(ar.images), counts = rel.map(r => r.length);
+  const photo = img(ar.images);
   S.hero = { context: ar.uri };
   S.heroPin = { type: 'artist', id: ar.id, uri: ar.uri, name: ar.name, image: img(ar.images, 64) };
-  const tab = store.get('artTab', 'album');
-  const firstTab = counts[GROUPS.findIndex(g => g[0] === tab)] ? tab : (GROUPS.find((g, i) => counts[i])?.[0] || 'album');
+  let popular = [];
+  // 1) The header and buttons show right away; the songs and releases fill in as they arrive.
   el.innerHTML = `<header class="art-hero" id="artHero">
       <div class="art-bg" ${photo ? `style="background-image:url('${esc(photo)}')"` : ''}></div>
       <div class="art-hero-in">
-        ${photo ? `<img class="art-photo" src="${esc(photo)}" alt="">` : `<div class="art-photo ph">${svg('user')}</div>`}
+        ${photo ? `<img class="art-photo" src="${esc(photo)}" alt="" decoding="async">` : `<div class="art-photo ph">${svg('user')}</div>`}
         <div class="art-head">
           <div class="hero-kind">Artist</div>
           <h1 class="art-name">${esc(ar.name)}</h1>
-          <div class="art-stats" id="artStats">${(ar.genres || []).slice(0, 4).map(g => `<span class="chip">${esc(g)}</span>`).join('')}</div>
+          <div class="art-stats" id="artStats"><span class="stat skel-stat" id="artMonthly"></span>${ar.followers?.total ? `<span class="stat"><b>${fmtNum(ar.followers.total)}</b> followers</span>` : ''}${(ar.genres || []).slice(0, 4).map(g => `<span class="chip">${esc(g)}</span>`).join('')}</div>
         </div>
       </div>
     </header>
     <div class="actions pad art-actions">
       <button class="big-play" data-hero-play title="Play ${esc(ar.name)}">${svg('play')}</button>
-      ${popular.length > 2 ? `<button class="pin-btn" data-art-shuffle title="Shuffle their popular songs">${svg('shuffle')}<span>Shuffle</span></button>` : ''}
+      <button class="pin-btn" data-art-shuffle title="Shuffle their popular songs" hidden>${svg('shuffle')}<span>Shuffle</span></button>
       <button class="pin-btn" data-art-radio title="Play their popular songs, then similar artists">${svg('radio')}<span>Radio</span></button>
       <button class="pin-btn follow-btn" id="followBtn" disabled>Follow</button>
       <button class="pin-btn ${isPinned(S.heroPin) ? 'on' : ''}" data-pin-toggle title="${isPinned(S.heroPin) ? 'Unpin' : 'Pin to sidebar'}">${svg('pin')}<span>${isPinned(S.heroPin) ? 'Pinned' : 'Pin'}</span></button>
     </div>
     <div class="pad art-body">
       <div class="art-main">
-        ${latest ? `<section class="art-latest"><h2>Latest release</h2>
-          <button class="latest-card" data-open="album:${esc(latest.id)}">
-            ${img(latest.images, 300) ? `<img src="${esc(img(latest.images, 300))}" alt="">` : `<div class="ph">${svg('music')}</div>`}
-            <div><div class="hero-kind">${latest.album_type === 'single' ? (latest.total_tracks > 1 ? 'EP · ' + latest.total_tracks + ' songs' : 'Single') : 'Album · ' + latest.total_tracks + ' songs'}</div>
-              <div class="latest-title">${esc(latest.name)}</div><div class="muted">${esc(relDate(latest.release_date))}</div></div>
-          </button></section>` : ''}
-        <section><div class="sec-head"><h2>Popular</h2></div>
-          ${popular.length ? trackTable(popular, { context: null, showAlbum: true, showArt: true }) : '<p class="muted">Spotify didn’t return songs for this artist — hit play to hear them.</p>'}
-          ${popular.length >= 10 ? '<button class="pill-btn ghost" data-art-more>Show more</button>' : ''}</section>
+        <div id="artLatest"></div>
+        <section id="artPop"><div class="sec-head"><h2>Popular</h2></div>${skelRows(6)}</section>
       </div>
       <aside class="art-side">
         <section class="side-card" id="artYou"><h3>You &amp; ${esc(ar.name)}</h3><div class="loading small"><span></span><span></span><span></span></div></section>
         <section class="side-card" id="artAbout"><h3>About</h3><div class="loading small"><span></span><span></span><span></span></div></section>
       </aside>
     </div>
-    <div class="pad"><section class="art-disc"><div class="sec-head"><h2>Discography</h2>
-      <div class="seg st-range">${GROUPS.map(([g, l], i) => counts[i] ? `<button class="${g === firstTab ? 'on' : ''}" data-art-tab="${g}">${l} <em>${counts[i]}${counts[i] >= (g === 'appears_on' ? 30 : 100) ? '+' : ''}</em></button>` : '').join('')}</div></div>
-      <div class="grid" id="artDisc"></div></section>
+    <div class="pad"><section class="art-disc" id="artDiscSec"><div class="sec-head"><h2>Discography</h2></div>${skelCards(6)}</section>
       <section id="artSimilar"></section></div>`;
-  const drawDisc = g => {
-    const list = rel[GROUPS.findIndex(x => x[0] === g)] || [];
-    $('#artDisc').innerHTML = list.length ? list.map(a => card({ kind: 'album', id: a.id, uri: a.uri, title: a.name, image: img(a.images),
-      sub: `${(a.release_date || '').slice(0, 4)} · ${g === 'appears_on' ? a.artists?.[0]?.name || '' : a.album_type === 'single' ? (a.total_tracks > 1 ? 'EP' : 'Single') : a.album_type === 'compilation' ? 'Compilation' : 'Album'}` })).join('')
-      : '<p class="muted">Nothing here.</p>';
-  };
-  drawDisc(firstTab);
-  el.querySelector('.art-disc .seg')?.addEventListener('click', e => { const b = e.target.closest('[data-art-tab]'); if (!b) return; el.querySelectorAll('[data-art-tab]').forEach(x => x.classList.toggle('on', x === b)); store.set('artTab', b.dataset.artTab); drawDisc(b.dataset.artTab); });
+  // monthly listeners (from Spotify's public artist page)
+  D.listeners.then(v => { const m = $('#artMonthly'); if (!m || !alive()) return; if (v) { m.innerHTML = `<b>${esc(v)}</b> monthly listeners`; m.classList.remove('skel-stat'); m.classList.add('fade-in'); } else m.remove(); });
   // buttons
   let more = 10;
   el.querySelector('.art-actions').addEventListener('click', async e => {
@@ -2071,20 +2091,59 @@ async function viewArtist(el, id, alive) {
     if (e.target.closest('[data-art-radio]')) artistRadio(ar, popular);
     const fb = e.target.closest('#followBtn'); if (fb) setFollow(ar, !fb.classList.contains('on'), fb);
   });
-  el.querySelector('[data-art-more]')?.addEventListener('click', async e => {
-    const b = e.currentTarget; b.disabled = true;
-    try {
-      const d = await api('/search', { query: { q: `artist:"${ar.name.replace(/"/g, '')}"`, type: 'track', market: 'from_token', limit: 10, offset: more } }); more += 10;
-      const L = S.lists[0], have = new Set(L.orig.map(t => t.uri));
-      const add = (d.tracks?.items || []).map(norm).filter(t => t && t.artists.some(a => a.id === id) && !have.has(t.uri));
-      add.forEach(t => appendToOpenList(t));
-      if (!add.length || more >= 50) b.remove(); else b.disabled = false;
-    } catch { b.disabled = false; }
-  });
-  // follow state, colour, your history, Last.fm — all after the page is up
   isFollowing(ar).then(f => { const b = $('#followBtn'); if (!b || !alive()) return; b.disabled = false; if (f) { b.classList.add('on'); b.textContent = 'Following'; } });
   tintFrom(img(ar.images, 160)).then(c => { if (c && alive()) $('#artHero')?.style.setProperty('--tint', c); });
-  artistHistory(ar.name).then(h => { if (!alive()) return; renderArtistYou(ar, h, popular); });
+  // 2) popular songs
+  D.popular.then(list => {
+    if (!alive()) return; popular = list;
+    const box = $('#artPop'); if (!box) return;
+    box.innerHTML = `<div class="sec-head"><h2>Popular</h2></div>
+      ${popular.length ? trackTable(popular, { context: null, showAlbum: true, showArt: true }) : '<p class="muted">Spotify didn’t return songs for this artist — hit play to hear them.</p>'}
+      ${popular.length >= 10 ? '<button class="pill-btn ghost" data-art-more>Show more</button>' : ''}`;
+    box.classList.add('fade-in'); markPlaying();
+    if (popular.length > 2) el.querySelector('[data-art-shuffle]')?.removeAttribute('hidden');
+    box.querySelector('[data-art-more]')?.addEventListener('click', async e => {
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        const d = await api('/search', { query: { q: `artist:"${ar.name.replace(/"/g, '')}"`, type: 'track', market: 'from_token', limit: 10, offset: more } }); more += 10;
+        const L = S.lists[0], have = new Set(L.orig.map(t => t.uri));
+        const add = (d.tracks?.items || []).map(norm).filter(t => t && t.artists.some(a => a.id === id) && !have.has(t.uri));
+        add.forEach(t => appendToOpenList(t));
+        if (!add.length || more >= 50) b.remove(); else b.disabled = false;
+      } catch { b.disabled = false; }
+    });
+    artistHistory(ar.name).then(h => { if (alive()) renderArtistYou(ar, h, popular); });
+  });
+  // 3) releases
+  D.groups.then(groups => {
+    if (!alive()) return;
+    const rel = groups.map(list => [...list].sort((a, b) => (b.release_date || '').localeCompare(a.release_date || '')));
+    const own = [...rel[0], ...rel[1]].sort((a, b) => (b.release_date || '').localeCompare(a.release_date || ''));
+    const latest = own[0], counts = rel.map(r => r.length);
+    const tab = store.get('artTab', 'album');
+    const firstTab = counts[GROUPS.findIndex(g => g[0] === tab)] ? tab : (GROUPS.find((g, i) => counts[i])?.[0] || 'album');
+    const lt = $('#artLatest');
+    if (lt && latest) { lt.innerHTML = `<section class="art-latest fade-in"><h2>Latest release</h2>
+          <button class="latest-card" data-open="album:${esc(latest.id)}">
+            ${img(latest.images, 300) ? `<img src="${esc(img(latest.images, 300))}" alt="" decoding="async">` : `<div class="ph">${svg('music')}</div>`}
+            <div><div class="hero-kind">${latest.album_type === 'single' ? (latest.total_tracks > 1 ? 'EP · ' + latest.total_tracks + ' songs' : 'Single') : 'Album · ' + latest.total_tracks + ' songs'}</div>
+              <div class="latest-title">${esc(latest.name)}</div><div class="muted">${esc(relDate(latest.release_date))}</div></div>
+          </button></section>`; }
+    const ds = $('#artDiscSec'); if (!ds) return;
+    ds.innerHTML = `<div class="sec-head"><h2>Discography</h2>
+      <div class="seg st-range">${GROUPS.map(([g, l], i) => counts[i] ? `<button class="${g === firstTab ? 'on' : ''}" data-art-tab="${g}">${l} <em>${counts[i]}${counts[i] >= (g === 'appears_on' ? 30 : 100) ? '+' : ''}</em></button>` : '').join('')}</div></div>
+      <div class="grid" id="artDisc"></div>`;
+    ds.classList.add('fade-in');
+    const drawDisc = g => {
+      const list = rel[GROUPS.findIndex(x => x[0] === g)] || [];
+      $('#artDisc').innerHTML = list.length ? list.map(a => card({ kind: 'album', id: a.id, uri: a.uri, title: a.name, image: img(a.images),
+        sub: `${(a.release_date || '').slice(0, 4)} · ${g === 'appears_on' ? a.artists?.[0]?.name || '' : a.album_type === 'single' ? (a.total_tracks > 1 ? 'EP' : 'Single') : a.album_type === 'compilation' ? 'Compilation' : 'Album'}` })).join('')
+        : '<p class="muted">Nothing here.</p>';
+    };
+    drawDisc(firstTab);
+    ds.querySelector('.seg')?.addEventListener('click', e => { const b = e.target.closest('[data-art-tab]'); if (!b) return; ds.querySelectorAll('[data-art-tab]').forEach(x => x.classList.toggle('on', x === b)); store.set('artTab', b.dataset.artTab); drawDisc(b.dataset.artTab); });
+  });
+  // 4) biography and similar artists (Last.fm)
   const lf = IS_APP ? await window.amplite.lastfm('artist', { name: ar.name }).catch(() => null) : null;
   if (!alive()) return;
   renderArtistAbout(ar, lf?.ok ? lf.artist : null);
@@ -2105,11 +2164,11 @@ function renderArtistAbout(ar, a) {
   const stats = $('#artStats');
   if (a && stats) {
     const bits = [];
-    if (a.listeners) bits.push(`<span class="stat"><b>${fmtNum(a.listeners)}</b> listeners</span>`);
-    if (a.playcount) bits.push(`<span class="stat"><b>${fmtNum(a.playcount)}</b> scrobbles</span>`);
-    if (a.userplaycount) bits.push(`<span class="stat you"><b>${a.userplaycount.toLocaleString()}</b> by you</span>`);
+    if (a.playcount) bits.push(`<span class="stat lf" title="Plays logged on Last.fm by all its users"><b>${fmtNum(a.playcount)}</b> Last.fm plays</span>`);
+    if (a.userplaycount) bits.push(`<span class="stat lf you"><b>${a.userplaycount.toLocaleString()}</b> by you</span>`);
     const genres = (ar.genres?.length ? ar.genres : a.tags.filter(t => !/^(seen live|favou?rites?)$/i.test(t))).slice(0, 4);
-    stats.innerHTML = bits.join('') + genres.map(g => `<span class="chip">${esc(g)}</span>`).join('');
+    stats.querySelectorAll('.chip, .stat.lf').forEach(x => x.remove());
+    stats.insertAdjacentHTML('beforeend', bits.join('') + genres.map(g => `<span class="chip">${esc(g)}</span>`).join(''));
   }
   // Last.fm bios end with a "Read more on Last.fm" link; keep the text, drop the tags.
   const bio = a?.bio ? a.bio.replace(/<a [^>]*>Read more on Last\.fm<\/a>\.?/i, '').replace(/<[^>]+>/g, '').replace(/User-contributed text is available.*$/s, '').trim() : '';

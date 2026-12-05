@@ -1,6 +1,11 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.27.2': [
+    ['Artist pages open much faster and fill in smoothly: the header shows right away, songs and releases fade in as they arrive, pages start loading when you hover an artist, and going back to one is instant'],
+    ['Artist pages show monthly listeners and followers'],
+    ['Fixed: picking a song (for example on an artist page) sometimes played the previous song instead. Amplite now checks what actually started and corrects it'],
+  ],
   '1.27.1': [
     ['Smoother looks: Nocturne, Spotlight, Wall and Orbit no longer redo a live blur behind their panels on every frame (the background is already blurred, so they look the same), and spinning records, reels and orbits now run on the graphics card'],
   ],
