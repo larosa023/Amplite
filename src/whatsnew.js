@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.27.5': [
+    ['Fixed: when Amplite started with Windows, it showed up as a second taskbar button instead of on your pinned one'],
+  ],
   '1.27.4': [
     ['Artist releases load faster (two groups at a time)'],
   ],

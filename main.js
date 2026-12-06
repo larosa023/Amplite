@@ -32,6 +32,11 @@ const startupMode = (process.argv.find(a => a.startsWith('--startup=')) || '').s
 let quitting = false;
 app.on('before-quit', () => { quitting = true; });
 
+// Windows groups taskbar buttons by app ID. The installer's shortcuts (including one you pin) carry
+// this ID, but a launch at sign-in doesn't come through a shortcut, so without setting it here Windows
+// would show that window as a separate taskbar button instead of on the pinned one.
+if (process.platform === 'win32') app.setAppUserModelId('com.larosa023.amplite');
+
 // Only one Amplite at a time: a second launch just focuses the first one and exits right away.
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.exit(0);
