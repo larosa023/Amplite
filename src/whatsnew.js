@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.27.6': [
+    ['Taskbar: Amplite now repairs an older pinned icon so it and the running app share one taskbar button again (takes effect after your next sign-in). If you still see two, unpin the old icon and pin the running one'],
+  ],
   '1.27.5': [
     ['Fixed: when Amplite started with Windows, it showed up as a second taskbar button instead of on your pinned one'],
   ],

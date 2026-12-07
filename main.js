@@ -684,7 +684,33 @@ ipcMain.on('update-check', () => {
 });
 ipcMain.on('update-install', () => { if (autoUpdater) setImmediate(() => autoUpdater.quitAndInstall(false, true)); });
 
+// A taskbar pin made from a running window before Amplite set its app ID has no ID on it, so Windows
+// keeps showing Amplite as a second button next to it. Stamp our ID onto any shortcut that points at
+// this Amplite (pinned, Start menu, desktop), so they all group together again from the next sign-in.
+function fixShortcutIds() {
+  if (process.platform !== 'win32') return;
+  const ID = 'com.larosa023.amplite', exe = process.execPath.toLowerCase();
+  const roam = app.getPath('appData'), dirs = [
+    path.join(roam, 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar'),
+    path.join(roam, 'Microsoft', 'Internet Explorer', 'Quick Launch'),
+    path.join(roam, 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    app.getPath('desktop'),
+  ];
+  for (const dir of dirs) {
+    let names = []; try { names = fs.readdirSync(dir).filter(n => n.toLowerCase().endsWith('.lnk')); } catch { continue; }
+    for (const n of names) {
+      const file = path.join(dir, n);
+      try {
+        const l = shell.readShortcutLink(file);
+        if ((l.target || '').toLowerCase() !== exe || l.appUserModelId === ID) continue;
+        shell.writeShortcutLink(file, 'update', { appUserModelId: ID });
+      } catch {}
+    }
+  }
+}
+
 app.whenReady().then(async () => {
+  try { fixShortcutIds(); } catch {}
   if (!gotLock) return;
   Menu.setApplicationMenu(null);
   try {
