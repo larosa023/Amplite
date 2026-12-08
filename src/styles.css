@@ -1525,3 +1525,34 @@ input:focus-visible, select:focus-visible { outline:none; border-color:var(--acc
 .skel-stat { width:150px; height:16px; }
 .fade-in { animation:viewIn .35s ease both; }
 @media (prefers-reduced-motion: reduce) { .fade-in, .skel-row *, .skel-card *, .skel-stat { animation:none !important; } }
+
+/* ---------- Polish: press feedback, hover motion, song-change transitions ---------- */
+.btn, .pin-btn, .pill-btn, .chip, .seg button, .icon-btn, .big-play, .card-play, .nav-item, .pl-item, .link-btn { -webkit-tap-highlight-color:transparent; }
+.btn, .pin-btn, .pill-btn, .seg button { transition:background .15s, color .15s, border-color .15s, transform .12s; }
+.btn:active, .pin-btn:active, .pill-btn:active, .seg button:active, .chip:active { transform:scale(.96); }
+.icon-btn:active { transform:scale(.9); }
+.big-play:active { transform:scale(.95); }
+.card-play:active { transform:scale(.94) !important; }
+.nav-item:active, .pl-item:active { transform:scale(.985); }
+.pl-item { transition:background .15s, transform .12s; }
+.trow { transition:background .12s; }
+.card { transition:background .2s, transform .12s; }
+.card:active { transform:scale(.985); }
+.card .art img, .card .art .ph { transition:transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; }
+.card:hover .art img, .card:hover .art .ph { transform:translateY(-3px); box-shadow:0 14px 30px #0006; }
+.hero-art, .art-photo { animation:heroArtIn .45s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes heroArtIn { from { opacity:0; transform:scale(.96); } to { opacity:1; transform:none; } }
+/* player bar: new song slides in, cover crossfades */
+.np-swap > * { animation:npSwap .35s cubic-bezier(.2,.8,.2,1) both; }
+.np-swap > *:nth-child(2) { animation-delay:.04s; }
+@keyframes npSwap { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
+#npArt { transition:opacity .3s ease, transform .3s ease; }
+#npArt.np-art-out { opacity:0; transform:scale(.96); }
+/* sliders: the knob grows in instead of popping */
+.range::-webkit-slider-thumb { transform:scale(.4); transition:opacity .15s, transform .15s; }
+.range:hover::-webkit-slider-thumb, .range:active::-webkit-slider-thumb { transform:scale(1); }
+@media (prefers-reduced-motion: reduce) {
+  .np-swap > *, .hero-art, .art-photo { animation:none !important; }
+  .card:hover .art img, .card:hover .art .ph { transform:none; }
+}
+.lite .np-swap > *, .lite .hero-art, .lite .art-photo { animation:none !important; }

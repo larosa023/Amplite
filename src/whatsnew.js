@@ -1,6 +1,11 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.28.0': [
+    ['Polish: when the song changes, the title and artist slide in and the cover crossfades instead of jumping'],
+    ['Polish: buttons, cards and menu items give a little press feedback, album covers lift slightly on hover, and slider knobs grow in smoothly'],
+    ['Polish: album, playlist and artist pictures ease in when a page opens'],
+  ],
   '1.27.6': [
     ['Taskbar: Amplite now repairs an older pinned icon so it and the running app share one taskbar button again (takes effect after your next sign-in). If you still see two, unpin the old icon and pin the running one'],
   ],

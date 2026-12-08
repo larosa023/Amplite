@@ -986,11 +986,23 @@ function updatePlayerUI() {
   const n = S.now;
   if (FS.open) { fsTrack(); fsState(); }
   if (CFG.ui.deskLyrics) deskLyricsTick();
-  $('#npTitle').textContent = n?.name || 'Nothing playing';
+  const tEl = $('#npTitle'), newTitle = n?.name || 'Nothing playing';
+  if (tEl._t !== newTitle) {
+    // song changed: the title and artist slide in instead of just swapping
+    const box = tEl.parentElement; box.classList.remove('np-swap'); void box.offsetWidth; if (tEl._t !== undefined) box.classList.add('np-swap');
+  }
+  setText(tEl, newTitle);
   lookNp();
-  $('#npArtist').innerHTML = n ? artistLinks(n.artists) : (S.deviceId ? 'Ready — pick something to play' : '');
+  const aHtml = n ? artistLinks(n.artists) : (S.deviceId ? 'Ready — pick something to play' : '');
+  if ($('#npArtist')._h !== aHtml) { $('#npArtist')._h = aHtml; $('#npArtist').innerHTML = aHtml; }
   const art = $('#npArt');
-  if ((n?.album?.image || '') !== art.getAttribute('src')) art.setAttribute('src', n?.album?.image || '');
+  if ((n?.album?.image || '') !== art.getAttribute('src')) {
+    // cover crossfades in once the new image has loaded
+    art.classList.add('np-art-out');
+    art.onload = art.onerror = () => art.classList.remove('np-art-out');
+    art.setAttribute('src', n?.album?.image || '');
+    if (!n?.album?.image) art.classList.remove('np-art-out');
+  }
   art.onclick = n?.album?.id ? () => navigate('album', n.album.id) : null;
   art.style.cursor = n?.album?.id ? 'pointer' : '';
   setIcon($('#playBtn'), n && !n.paused ? 'pause' : 'play');
