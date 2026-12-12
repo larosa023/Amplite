@@ -1556,3 +1556,7 @@ input:focus-visible, select:focus-visible { outline:none; border-color:var(--acc
   .card:hover .art img, .card:hover .art .ph { transform:none; }
 }
 .lite .np-swap > *, .lite .hero-art, .lite .art-photo { animation:none !important; }
+
+/* Amplite in the background: pause every looping animation (nothing redraws behind your game) */
+html.bg-idle .lk-wave g, html.bg-idle .loading span, html.bg-idle .skel, html.bg-idle .upd-pill.ready, html.bg-idle .nr-spin,
+html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .skel-row *, html.bg-idle .skel-card *, html.bg-idle .skel-stat { animation-play-state:paused !important; }

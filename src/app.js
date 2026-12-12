@@ -3858,7 +3858,6 @@ function lookAction(e) {
   else if (a === 'lyrics') openDrawer('lyrics'); else if (a === 'queue') openDrawer('queue'); else if (a === 'full') openFull();
   else if (a === 'wrapped') openWrapped();
   else if (a === 'wallshuffle') { const w = (LK.wall || []).filter(x => x.id); if (!w.length) return toast('Play some albums first.'); const pick = w[Math.floor(Math.random() * Math.min(w.length, 60))]; playContext('spotify:album:' + pick.id); toast(`Pulled “${pick.name}” off the wall`); }
-  else if (a === 'newtape') openPlDialog(null);
   else if (['stats', 'discover', 'releases', 'timeline'].includes(a)) navigate(a, '');
   else if ((a === 'album' || a === 'playlist') && b.dataset.id) navigate(a, b.dataset.id);
   else if (a === 'artist' && b.dataset.id) navigate('artist', b.dataset.id);
@@ -4824,6 +4823,14 @@ function schedulePoll() {
   if (S.pollFails) ms = Math.min(60000, 3000 * 2 ** Math.min(S.pollFails, 5));
   clearTimeout(S.pollT);
   S.pollT = setTimeout(async () => { await poll(); schedulePoll(); }, ms);
+}
+// In the background (another app focused, e.g. a game), decorative loops pause so Amplite doesn't keep
+// redrawing behind it. Playback, the progress and the mini amp are unaffected.
+{
+  let bgT = 0;
+  const setBg = on => { clearTimeout(bgT); if (on) bgT = setTimeout(() => document.documentElement.classList.add('bg-idle'), 1500); else document.documentElement.classList.remove('bg-idle'); };
+  window.addEventListener('blur', () => setBg(true));
+  window.addEventListener('focus', () => setBg(false));
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (S.markDirty) markPlaying(); poll(); schedulePoll(); startViz(); } });
 
