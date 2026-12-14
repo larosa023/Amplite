@@ -97,6 +97,7 @@ function discordUpdate() {
   // Shown only while playing; a paused song clears the status, like Spotify does.
   const activity = t && !cur.paused ? {
     type: 2, // "Listening to"
+    status_display_type: 2, // under your name in Discord, show the song (details) instead of "Amplite"
     details: t.title.slice(0, 128) || 'Unknown',
     state: ('by ' + (t.artist || 'Unknown artist')).slice(0, 128),
     timestamps: t.duration ? { start: cur.startedAt, end: cur.startedAt + t.duration } : { start: cur.startedAt },

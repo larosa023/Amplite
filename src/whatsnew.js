@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.29.1': [
+    ['Discord: your status under your name now shows the song you’re playing instead of just “Amplite”, like Spotify does'],
+  ],
   '1.29.0': [
     ['Looks trimmed to the six you use: Amplite, Nocturne, Mosaic, Spotlight, Wall and Rewind. If you were on one that was removed, Amplite switches you back to the standard look'],
     ['Lighter: the looks code is less than half its old size, and when Amplite is in the background (say, while you game) its looping animations pause so it isn’t redrawing behind other apps'],
