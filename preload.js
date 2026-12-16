@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 contextBridge.exposeInMainWorld('amplite', {
   platform: process.platform,
@@ -47,4 +47,11 @@ contextBridge.exposeInMainWorld('amplite', {
   onNavCmd: cb => ipcRenderer.on('nav-cmd', (_e, d) => cb(d)),
   onHistory: cb => ipcRenderer.on('history-add', (_e, recs) => cb(recs)),
   onEngine: cb => ipcRenderer.on('engine', (_e, s) => cb(s)),
+  drmReady: () => ipcRenderer.invoke('drm-ready'),
+});
+// Memory housekeeping for the page: how much the in-memory caches hold, and a way to empty them
+// (decoded covers and parsed resources of pages you've left). Kept apart from window.amplite on purpose.
+contextBridge.exposeInMainWorld('ampliteMem', {
+  cached: () => { try { const u = webFrame.getResourceUsage(); return Math.round((u.images.size - u.images.liveSize + u.other.size + u.scripts.size - u.scripts.liveSize) / 1048576); } catch { return 0; } },
+  trim: () => { try { webFrame.clearCache(); } catch {} },
 });

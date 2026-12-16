@@ -441,11 +441,21 @@ const PW = 372, PH = 420;
 // arrives. Remember that, so the click closes the card instead of opening it again, and ignore the
 // extra clicks of a fast double-click so the card doesn't flash.
 let panelHidAt = 0, panelToggledAt = 0;
-function hidePanel() { if (panelWin && !panelWin.isDestroyed() && panelWin.isVisible()) { panelWin.hide(); panelHidAt = Date.now(); } }
+// The card keeps its own page (a whole renderer process, ~40-60 MB). Once it's been closed for a few
+// minutes it's closed for real; the next click builds it again in a moment.
+let panelIdleT = 0;
+function hidePanel() {
+  if (panelWin && !panelWin.isDestroyed() && panelWin.isVisible()) {
+    panelWin.hide(); panelHidAt = Date.now();
+    clearTimeout(panelIdleT);
+    panelIdleT = setTimeout(() => { if (panelWin && !panelWin.isDestroyed() && !panelWin.isVisible()) { panelWin.destroy(); panelWin = null; } }, 3 * 60 * 1000);
+  }
+}
 function togglePanel() {
   const now = Date.now();
   if (now - panelToggledAt < 200) return;
   panelToggledAt = now;
+  clearTimeout(panelIdleT);
   if (panelWin && !panelWin.isDestroyed() && panelWin.isVisible()) { hidePanel(); return; }
   if (now - panelHidAt < 250) return; // it just closed because this click took focus: leave it closed
   if (!panelWin || panelWin.isDestroyed()) {
@@ -453,7 +463,7 @@ function togglePanel() {
       skipTaskbar: true, alwaysOnTop: true, show: false, backgroundColor: '#00000000',
       webPreferences: { preload: path.join(__dirname, 'tray-preload.js'), contextIsolation: true, sandbox: true } });
     panelWin.loadFile(path.join(__dirname, 'src', 'panel.html'));
-    panelWin.on('blur', () => { if (!panelWin.webContents.isDevToolsOpened()) hidePanel(); });
+    panelWin.on('blur', () => { if (panelWin && !panelWin.isDestroyed() && !panelWin.webContents.isDevToolsOpened()) hidePanel(); });
   }
   const { screen } = require('electron');
   const tb = tray?.getBounds?.() || { x: 0, y: 0, width: 0, height: 0 };
@@ -709,14 +719,17 @@ function fixShortcutIds() {
   }
 }
 
+// Widevine (castLabs) is only needed by the web-player fallback, so the window no longer waits for it:
+// it gets ready in the background and the page asks for it ('drm-ready') right before it starts that player.
+let drmReady = Promise.resolve(false);
+ipcMain.handle('drm-ready', () => drmReady);
+
 app.whenReady().then(async () => {
-  try { fixShortcutIds(); } catch {}
   if (!gotLock) return;
   Menu.setApplicationMenu(null);
-  try {
-    await components.whenReady();
-    console.log('Widevine components:', components.status());
-  } catch (e) { console.warn('Widevine unavailable:', e?.message || e); }
+  drmReady = (components?.whenReady ? components.whenReady() : Promise.reject(new Error('no components')))
+    .then(() => { console.log('Widevine components:', components.status()); return true; })
+    .catch(e => { console.warn('Widevine unavailable:', e?.message || e); return false; });
 
   try { await startServer(); }
   catch (e) {
@@ -727,6 +740,13 @@ app.whenReady().then(async () => {
   createMain();
   createTray();
   initUpdater();
+  // Fixing old shortcuts' taskbar IDs reads every shortcut on the Desktop and in the Start menu, which
+  // used to hold up every launch. It only matters once per version, so do it later, in the background.
+  if (prefs.shortcutsFixed !== app.getVersion()) setTimeout(() => {
+    try { fixShortcutIds(); } catch {}
+    prefs.shortcutsFixed = app.getVersion();
+    try { fs.writeFileSync(prefsFile(), JSON.stringify(prefs)); } catch {}
+  }, 15000);
 
   const send = cmd => mainWin?.webContents.send('media', cmd);
   integrations.init(mainWin, send, prefs);

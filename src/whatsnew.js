@@ -1,6 +1,12 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.30.0': [
+    ['Four new themes that change the whole feel (palette button → Theme): Liquid Glass, frosted see-through panels floating over a soft wash of the album you’re playing; Neon Drive, an 80s night drive with a neon sunset and a glowing grid; Phosphor, a green-screen terminal with scanlines and glowing text; and Blueprint, drafting paper with white line work and a yellow highlighter. Each one dresses the Mini Amp to match'],
+    ['Lighter: when Amplite is minimized or in the tray it lets go of the album covers it was holding in memory (they come back instantly when you open it), and the tray card frees itself a few minutes after you close it'],
+    ['Lighter: the soft album-art background in the Nocturne look now uses a tiny pre-blurred copy of the cover, so it takes much less memory and draws faster'],
+    ['Faster start: Amplite no longer waits for the copy-protection module or the shortcut check before showing its window'],
+  ],
   '1.29.1': [
     ['Discord: your status under your name now shows the song you’re playing instead of just “Amplite”, like Spotify does'],
   ],

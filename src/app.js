@@ -27,6 +27,7 @@ const THEMES = [
   ['amoled', 'AMOLED Black'], ['amoled-red', 'AMOLED Red'], ['amoled-pink', 'AMOLED Pink'], ['catppuccin', 'Catppuccin'], ['tokyo', 'Tokyo Night'],
   ['rosepine', 'Rosé Pine'], ['gruvbox', 'Gruvbox'], ['solarized', 'Solarized'], ['monokai', 'Monokai'],
   ['forest', 'Forest'], ['sunset', 'Sunset'], ['snow', 'Snow (light)'],
+  ['glass', 'Liquid Glass'], ['synthwave', 'Neon Drive'], ['phosphor', 'Phosphor'], ['blueprint', 'Blueprint'],
 ];
 
 /* ---------------- helpers ---------------- */
@@ -342,8 +343,21 @@ const mainHidden = () => document.hidden || winHidden;
 function onWinVisibility(visible) {
   const was = winHidden; winHidden = !visible;
   if (was && visible) { if (S.markDirty) markPlaying(); updatePlayerUI(); poll(); schedulePoll(); startViz(); }
-  else if (!was && !visible) schedulePoll();
+  else if (!was && !visible) { schedulePoll(); trimSoon(4000); }
 }
+// Memory: Chromium keeps decoded covers and parsed pages you've left in its memory cache. When the
+// window goes to the tray or the mini amp, or that cache has grown large while browsing, empty it.
+// What's on screen stays as it is; anything needed again is reloaded from the disk cache.
+const MEM = { t: 0, at: 0 };
+function trimSoon(ms) {
+  if (!window.ampliteMem) return;
+  clearTimeout(MEM.t);
+  MEM.t = setTimeout(() => {
+    const go = () => { if (Date.now() - MEM.at < 15000) return; MEM.at = Date.now(); window.ampliteMem.trim(); };
+    'requestIdleCallback' in window ? requestIdleCallback(go, { timeout: 3000 }) : go();
+  }, ms);
+}
+function trimIfBig() { if (window.ampliteMem && !mainHidden() && window.ampliteMem.cached() > 48) trimSoon(1500); }
 const pos = () => {
   const n = S.now; if (!n) return 0;
   return n.paused ? n.position : Math.min(n.duration, n.position + (performance.now() - n.ts));
@@ -383,7 +397,9 @@ function initSDK() {
   };
   const s = document.createElement('script');
   s.src = 'https://sdk.scdn.co/spotify-player.js';
-  document.head.append(s);
+  // In the app, Widevine finishes setting up in the background after launch; wait for it first.
+  if (IS_APP && window.amplite.drmReady) window.amplite.drmReady().catch(() => false).then(() => document.head.append(s));
+  else document.head.append(s);
 }
 
 function activate() {
@@ -1236,6 +1252,7 @@ async function navigate(name, arg = '', push = true) {
   try { await VIEWS[name](el, arg, alive); }
   catch (e) { if (alive()) el.innerHTML = `<div class="empty"><h2>Couldn't load that</h2><p>${esc(e.message)}</p></div>`; }
   clearTimeout(spin);
+  trimIfBig();
   if (alive()) {
     markPlaying();
     if (restore) { let n = 0; const go = () => { if (!alive()) return; el.scrollTop = restore; if (el.scrollTop < restore - 2 && ++n < 30) requestAnimationFrame(go); }; go(); } // long lists draw in chunks
@@ -3703,6 +3720,7 @@ function applyTheme(id, { save = true } = {}) {
   $$('.theme-opt').forEach(b => b.classList.toggle('active', b.dataset.theme === id));
   applyAccent();
   themeToShell();
+  npBg(S.now?.album?.image || '');
 }
 /* ---------------- Looks (whole-app redesigns, see looks.js / looks.css) ---------------- */
 const lookPal = id => { const l = lookById(id), i = +store.get('lookPal:' + id, 0) || 0; return l.palettes?.[i] ? i : 0; };
@@ -3791,15 +3809,36 @@ function lookCarousel() {
   paintCarousel(box, [prev[1] || null, prev[0] || null, cur, nx[0] || null, nx[1] || null], { svg });
 }
 // The blurred album-art glow behind Nocturne and Spotlight crossfades to the new cover.
+// Liquid Glass (and the Nocturne and Spotlight looks) show the cover as a soft wash behind the app. Rather than blurring a window-sized
+// copy of the cover live (lots of memory and a slow first paint), it uses a 12x12 blurred copy that the
+// GPU scales up: it reads the same and costs almost nothing.
+const glassOn = () => { const r = document.documentElement; return !r.classList.contains('lite') && (r.dataset.look ? ['nocturne', 'spotlight'].includes(r.dataset.look) : r.dataset.theme === 'glass'); };
+const WASH = new Map();
+async function washOf(url) {
+  if (WASH.has(url)) return WASH.get(url);
+  let out = '';
+  try {
+    let src;
+    if (window.amplite?.imageData) { const im = new Image(); im.src = await window.amplite.imageData(url); await im.decode(); src = im; }
+    else src = await createImageBitmap(await (await fetch(url)).blob());
+    const c = document.createElement('canvas'); c.width = c.height = 12;
+    const x = c.getContext('2d'); x.filter = 'blur(1px) saturate(1.5)'; x.drawImage(src, -2, -2, 16, 16);
+    out = c.toDataURL('image/png');
+  } catch {}
+  if (WASH.size > 40) WASH.delete(WASH.keys().next().value);
+  WASH.set(url, out); return out;
+}
 function npBg(url) {
   let bg = $('#npBg');
   if (!bg) { bg = document.createElement('div'); bg.id = 'npBg'; bg.setAttribute('aria-hidden', 'true'); bg.innerHTML = '<i></i><i></i>'; $('#app').prepend(bg); }
+  const glass = !!url && glassOn(), key = (glass ? 'w:' : '') + (url || '');
   const [a, b] = bg.children, on = a.classList.contains('on') ? a : b, off = on === a ? b : a;
-  if ((on.dataset.u || '') === (url || '')) return;
-  const swap = () => { if (bg.dataset.want !== (url || '')) return; off.dataset.u = url || ''; off.style.backgroundImage = url ? `url("${url.replace(/"/g, '%22')}")` : 'none'; off.classList.add('on'); on.classList.remove('on'); };
-  bg.dataset.want = url || '';
-  if (!url) return swap();
-  const im = new Image(); im.onload = im.onerror = swap; im.src = url;
+  if ((on.dataset.u || '') === key) return;
+  const swap = img => { if (bg.dataset.want !== key) return; off.dataset.u = key; off.classList.toggle('wash', img.startsWith('data:')); off.style.backgroundImage = img ? `url("${img.replace(/"/g, '%22')}")` : 'none'; off.classList.add('on'); on.classList.remove('on'); };
+  bg.dataset.want = key;
+  if (!url) return swap('');
+  if (glass) { const go = () => washOf(url).then(w => swap(w || url)); return void (WASH.has(url) || !('requestIdleCallback' in window) ? go() : requestIdleCallback(go, { timeout: 1200 })); }
+  const im = new Image(); im.onload = im.onerror = () => swap(url); im.src = url;
 }
 // The two songs before this one: from this session, or else from your play history.
 function lookPrev() {
@@ -4078,7 +4117,7 @@ function applyAmp() {
   const cls = {
     'show-art': c.art, 'no-title': !c.title, 'no-marquee': !c.marquee, 'no-meta': !c.meta, 'no-vol': !c.vol,
     'no-seek': !c.seek, 'no-controls': !c.controls, 'no-toggles': !c.toggles, 'viz-off': c.viz === 'off',
-    'f-sans': c.font === 'sans', 'no-glow': !c.glow,
+    'f-sans': c.font === 'sans', 'no-glow': !c.glow, 'skin-theme': c.skin === 'theme',
   };
   for (const [k, v] of Object.entries(cls)) ampEl.classList.toggle(k, !!v);
   // Visualiser canvas sized to the bar count.
@@ -4455,6 +4494,7 @@ function applyUI() {
   if (IS_APP) window.amplite.setPrefs({ closeToTray: CFG.ui.closeToTray, startup: CFG.ui.startup, hwAccel: CFG.ui.hwAccel, taskbar: CFG.ui.taskbar, discord: CFG.ui.discord, discordAppId: CFG.ui.discordAppId });
   $('#app').classList.toggle('side-min', !!CFG.ui.sideMin);
   document.documentElement.classList.toggle('lite', !!CFG.ui.lite);
+  npBg(S.now?.album?.image || '');
   const t = $('#sideToggle'); if (t) t.title = (CFG.ui.sideMin ? 'Expand' : 'Collapse') + ' sidebar (Ctrl+B)';
 }
 const toggleSidebar = () => setK('ui.sideMin', !CFG.ui.sideMin);
@@ -4832,7 +4872,7 @@ function schedulePoll() {
   window.addEventListener('blur', () => setBg(true));
   window.addEventListener('focus', () => setBg(false));
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (S.markDirty) markPlaying(); poll(); schedulePoll(); startViz(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (S.markDirty) markPlaying(); poll(); schedulePoll(); startViz(); } else trimSoon(4000); });
 
 /* ---------------- boot ---------------- */
 function showLogin(err, openSetup) {
