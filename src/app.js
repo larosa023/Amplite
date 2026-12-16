@@ -205,10 +205,9 @@ const SWR = /\/v1\/me(\?|$)|\/v1\/me\/playlists|\/v1\/me\/player\/recently-playe
 const swrGet = url => { const v = store.get('swr:' + url); return v && Date.now() - v.t < 7 * 864e5 ? v.data : null; };
 const swrListeners = [];
 function swrRefresh(url, path, opts) {
+  const old = JSON.stringify(swrGet(url));
   api(path, { ...opts, fresh: true }).then(data => {
-    const old = JSON.stringify(swrGet(url)), now = JSON.stringify(data);
-    store.set('swr:' + url, { t: Date.now(), data });
-    if (old !== now) swrListeners.forEach(f => f(url, data));
+    if (old !== JSON.stringify(data)) swrListeners.forEach(f => f(url, data));
   }).catch(() => {});
 }
 const purgeCache = re => { for (const k of apiCache.keys()) if (re.test(k)) apiCache.delete(k); };
@@ -273,7 +272,7 @@ async function api(path, { method = 'GET', body, raw, query, fresh = false, bg =
       for (const [k, v] of apiCache) if (now - v.t > 120000) apiCache.delete(k);
       while (apiCache.size > 200) apiCache.delete(apiCache.keys().next().value);
     }
-    if (SWR.test(url) && !fresh) store.set('swr:' + url, { t: Date.now(), data });
+    if (SWR.test(url)) store.set('swr:' + url, { t: Date.now(), data });
   }
   return data;
 }
@@ -2305,7 +2304,7 @@ function watchSideHead() {
 }
 async function loadPlaylists(fresh = false) {
   // A failed load (offline, Spotify busy or rate-limiting) keeps the list you had and tries again later.
-  try { S.playlists = (await pageAll('/me/playlists', { limit: 50 }, 300, { fresh })).filter(p => !p || p.id !== store.get('queuePl', '')); mergeMade(); }
+  try { S.playlists = (await pageAll('/me/playlists', { limit: 50 }, 300, { fresh })).filter(p => !p || p.id !== store.get('queuePl', '')); mergeMade(); S.plAt = Date.now(); }
   catch (e) {
     const stale = swrGet('https://api.spotify.com/v1/me/playlists?limit=50&offset=0')?.items?.filter(p => !p || p.id !== store.get('queuePl', ''));
     if (!S.playlists?.length && stale?.length) { S.playlists = stale; mergeMade(); }
@@ -4876,7 +4875,16 @@ function schedulePoll() {
   window.addEventListener('blur', () => setBg(true));
   window.addEventListener('focus', () => setBg(false));
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (S.markDirty) markPlaying(); poll(); schedulePoll(); startViz(); } else trimSoon(4000); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (S.markDirty) markPlaying(); poll(); schedulePoll(); startViz(); plCheck(); } else trimSoon(4000); });
+// Playlists made elsewhere (your phone, another app) show up when you come back to Amplite.
+// Amplite closes to the tray, so without this the list stayed as it was when Amplite started.
+function plCheck() {
+  if (!S.plAt || Date.now() - S.plAt < 60000 || document.hidden || rateLimited()) return;
+  S.plAt = Date.now();
+  purgeCache(/\/me\/playlists/); loadPlaylists(true).catch(() => {});
+}
+window.addEventListener('focus', plCheck);
+setInterval(plCheck, 10 * 60000);
 
 /* ---------------- boot ---------------- */
 function showLogin(err, openSetup) {
@@ -4985,6 +4993,13 @@ async function boot() {
   updatePlayerUI();
   if (S.me.product && S.me.product !== 'premium') toast('Heads up: Spotify only allows playback in Amplite on Premium accounts. You can still browse.');
   renderPins(); bindPins(); bindCtx(); bindDrawer(); bindAddSongs(); bindPlDialog(); bindDrag();
+  // Background refreshes: update the sidebar / home if Spotify returned something new.
+  // Registered before the first load so the playlist refresh it starts can't finish unheard.
+  let swrPlT = 0;
+  swrListeners.push(url => {
+    if (url.includes('/me/playlists')) { clearTimeout(swrPlT); swrPlT = setTimeout(() => loadPlaylists(), 150); }
+    else if (/recently-played|top\/tracks/.test(url) && S.cur?.name === 'home') navigate('home', '', false);
+  });
   await loadPlaylists();
   navigate('home');
   if (IS_APP) initEngine(); else initSDK();
@@ -4994,11 +5009,6 @@ async function boot() {
   poll();
   schedulePoll();
   bindPrefetch();
-  // Background refreshes: update the sidebar / home if Spotify returned something new.
-  swrListeners.push(url => {
-    if (url.includes('/me/playlists')) loadPlaylists();
-    else if (/recently-played|top\/tracks/.test(url) && S.cur?.name === 'home') navigate('home', '', false);
-  });
   setInterval(tickBar, 250);
   startViz();
 }

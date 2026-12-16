@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.30.1': [
+    ['Fixed: playlists you make somewhere else (your phone, the Spotify app, another app) now show up in Amplite when you come back to it. Before, Amplite kept the list it had when it started, and since it closes to the tray, new playlists could stay missing until you fully quit it'],
+  ],
   '1.30.0': [
     ['Three new looks that change how the whole app feels (palette button → Look): Vinyl, a turntable where your song spins on a record and the arm drops when you press play; Halo, clean and bright, with your song in a ring of light that fills as it plays and a floating player; Cinema, widescreen, with your song playing like a film and the lyrics shown as subtitles. Each one dresses the Mini Amp to match'],
     ['Two new themes (palette button → Theme): Liquid Glass, frosted see-through panels floating over a soft wash of the album you’re playing; and Neon Drive, an 80s night drive with a neon sunset and a glowing grid. The Mini Amp matches both'],
