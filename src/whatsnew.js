@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.30.2': [
+    ['Fixed: Make a playlist works with “thinking” models like Qwen3. Amplite now turns their thinking off for playlists, which is much faster, and reads their answer even when it comes back in a slightly different shape'],
+  ],
   '1.30.1': [
     ['Fixed: playlists you make somewhere else (your phone, the Spotify app, another app) now show up in Amplite when you come back to it. Before, Amplite kept the list it had when it started, and since it closes to the tray, new playlists could stay missing until you fully quit it'],
   ],

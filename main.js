@@ -371,6 +371,8 @@ ipcMain.handle('remote', async (_e, action) => {
 
 /* ---------------- AI playlists (Ollama, on this PC) ---------------- */
 const OLLAMA = 'http://127.0.0.1:11434';
+const AI = require('./ollama');
+const ollamaCaps = {}; // model -> what Ollama says it can do (thinking, vision ...)
 ipcMain.handle('ollama', async (_e, action, a = {}) => {
   try {
     if (action === 'models') {
@@ -378,22 +380,9 @@ ipcMain.handle('ollama', async (_e, action, a = {}) => {
       const j = await r.json();
       return { ok: true, models: (j.models || []).filter(m => !/embed/i.test(m.name)).map(m => ({ name: m.name, size: m.size || 0 })) };
     }
-    if (action === 'playlist') {
-      const n = Math.max(5, Math.min(60, +a.count || 25));
-      const sys = 'You are a music curator. Reply with JSON only, shaped like {"name": "short playlist title", "songs": [{"artist": "...", "title": "..."}]}. '
-        + 'Only real, released songs that are on Spotify, with the main artist and exact song title. No duplicates, no made-up songs. Mix well-known songs with deeper cuts and keep the flow coherent.';
-      const user = `Make a playlist of ${n} songs: ${String(a.prompt || '').slice(0, 600)}` + (a.taste?.length ? `\nFor taste, I listen to: ${a.taste.slice(0, 15).join(', ')}. Use that as a hint, but don't fill the list with only those artists.` : '');
-      const r = await net.fetch(OLLAMA + '/api/chat', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(240000),
-        body: JSON.stringify({ model: a.model, stream: false, format: 'json', options: { temperature: 0.8 }, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] }),
-      });
-      const j = await r.json();
-      if (j.error) return { ok: false, error: j.error };
-      let out = {}; try { out = JSON.parse(j.message?.content || '{}'); } catch { return { ok: false, error: 'The model didn’t return a list. Try again or pick another model.' }; }
-      const songs = (Array.isArray(out.songs) ? out.songs : Array.isArray(out) ? out : []).filter(x => x && x.artist && x.title).slice(0, n + 10)
-        .map(x => ({ artist: String(x.artist).slice(0, 120), title: String(x.title).slice(0, 160) }));
-      return { ok: true, name: String(out.name || '').slice(0, 80), songs };
-    }
+    // Thinking models (Qwen3, DeepSeek-R1 ...) get thinking switched off: it's much faster, and some of
+    // them otherwise left the list empty. See ollama.js.
+    if (action === 'playlist') return await AI.makePlaylist(net.fetch, OLLAMA, a, ollamaCaps);
   } catch (e) {
     const off = /ECONNREFUSED|fetch failed|ERR_CONNECTION_REFUSED/i.test(String(e?.message || e) + String(e?.cause?.code || ''));
     return { ok: false, offline: off, error: off ? 'Ollama isn’t running.' : (e.name === 'TimeoutError' ? 'The model took too long. Try a smaller model or fewer songs.' : String(e.message || e)) };
