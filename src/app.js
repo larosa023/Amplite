@@ -2802,17 +2802,25 @@ async function openCoverMaker() {
   if (!pl.own) return toast('Spotify only lets a playlist’s owner change its cover.');
   if (!IS_APP) return toast('Cover changes need the desktop app.');
   const { openCover } = await import('./cover.js');
-  openCover({ api, needsScope, toast, svg, esc }, pl, S.lists[0]?.orig || [], data => {
+  openCover({ api, needsScope, toast, svg, esc }, pl, S.lists[0]?.orig || [], (data, changed) => {
     // Show it straight away; Spotify takes a few seconds to process the upload.
     const h = $('.hero-art'); if (h && S.pl?.id === pl.id) { if (h.tagName === 'IMG') h.src = data; else h.outerHTML = `<img class="hero-art" src="${data}" alt="">`; }
     const sb = S.playlists?.find(p => p?.id === pl.id); if (sb) sb.images = [{ url: data }];
     $$(`#playlists [data-id="${CSS.escape(pl.id)}"] img, #playlists [data-id="${CSS.escape(pl.id)}"] .ph`).forEach(x => { x.outerHTML = `<img src="${data}" alt="">`; });
-    const pins = getPins(), pi = pins.findIndex(p => p.type === 'playlist' && p.id === pl.id);
-    toast('Cover updated. It can take Spotify a minute to show it everywhere.');
-    setTimeout(() => { purgeCache(new RegExp(`/playlists/${pl.id}`)); refreshPlaylists().then(() => {
-      const fresh = S.playlists?.find(p => p?.id === pl.id), u = img(fresh?.images, 64);
-      if (pi >= 0 && u && !u.startsWith('data:')) { pins[pi].image = u; savePins(pins); }
-    }); }, 8000);
+    toast('Cover sent to Spotify. Checking that it took…');
+    Promise.resolve(changed).then(ok => {
+      purgeCache(new RegExp(`/playlists/${pl.id}`));
+      if (ok === false) {
+        // Spotify accepted the picture but kept its own cover: show the real one again and say so.
+        toast('Spotify kept its own cover for this playlist. It doesn’t let apps change the cover on some playlists, like ones its AI made. You can change it in the Spotify app.', { label: 'OK', run: () => {} });
+        if (S.pl?.id === pl.id && S.cur?.name === 'playlist') navigate('playlist', pl.id, false);
+      } else toast('Cover updated. It can take Spotify a minute to show it everywhere.');
+      refreshPlaylists().then(() => {
+        const pins = getPins(), pi = pins.findIndex(p => p.type === 'playlist' && p.id === pl.id);
+        const fresh = S.playlists?.find(p => p?.id === pl.id), u = img(fresh?.images, 64);
+        if (pi >= 0 && u && !u.startsWith('data:')) { pins[pi].image = u; savePins(pins); }
+      });
+    });
   });
 }
 

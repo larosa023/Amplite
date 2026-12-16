@@ -175,22 +175,38 @@ export function openCover(ctx, pl, tracks, onDone) {
   };
   render();
 }
+// Spotify takes a cover upload with "202 Accepted" and processes it later, and for some playlists
+// (ones made by Spotify's AI, for example) it accepts the picture and then keeps its own cover.
+// So check what Spotify really shows afterwards: resolves true (changed), false (not) or null (can't tell).
+const coverUrls = r => new Set((Array.isArray(r) ? r : []).map(i => i?.url).filter(Boolean));
+async function coverChanged(path, before) {
+  if (!before) return null;
+  for (const wait of [4000, 8000, 12000, 20000]) {
+    await new Promise(r => setTimeout(r, wait));
+    try { const now = coverUrls(await C.ctx.api(path, { fresh: true, bg: true })); if (now.size && [...now].some(u => !before.has(u))) return true; } catch {}
+  }
+  return false;
+}
 async function apply(el, close) {
   if (st.busy) return;
   if (st.mode === 'upload' && !st.upload) return el.querySelector('#cvFile').click();
   const err = el.querySelector('#cvErr'), btn = el.querySelector('#cvApply');
+  const fail = msg => { err.textContent = msg; err.classList.remove('hidden'); };
   err.classList.add('hidden');
-  await draw();
-  const b64 = jpeg();
-  if (!b64) { err.textContent = 'Couldn’t make the picture small enough for Spotify.'; err.classList.remove('hidden'); return; }
   st.busy = true; btn.disabled = true; btn.textContent = 'Uploading…';
   try {
-    await C.ctx.api(`/playlists/${C.pl.id}/images`, { method: 'PUT', raw: { type: 'image/jpeg', data: b64 } });
+    await draw();
+    const b64 = jpeg();
+    if (!b64) return fail('Couldn’t make the picture small enough for Spotify.');
+    const path = `/playlists/${C.pl.id}/images`;
+    let before = null; try { before = coverUrls(await C.ctx.api(path, { fresh: true })); } catch {}
+    await C.ctx.api(path, { method: 'PUT', raw: { type: 'image/jpeg', data: b64 } });
     close();
-    C.onDone?.('data:image/jpeg;base64,' + b64);
+    C.onDone?.('data:image/jpeg;base64,' + b64, coverChanged(path, before));
   } catch (e) {
     if (C.ctx.needsScope(e, 'ugc-image-upload', 'change playlist covers')) { close(); return; }
-    err.textContent = e.status === 403 ? 'Spotify only lets the playlist’s owner change its cover.' : `Couldn’t upload: ${e.message}`;
-    err.classList.remove('hidden');
+    fail(e.status === 403 ? 'Spotify only lets the playlist’s owner change its cover.'
+      : e.status === 400 ? 'Spotify turned down this picture. Try another style or picture.'
+      : `Couldn’t upload: ${e.message || e}`);
   } finally { st.busy = false; btn.disabled = false; btn.textContent = 'Use as cover'; }
 }

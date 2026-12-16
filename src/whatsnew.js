@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.30.3': [
+    ['Playlist covers: after you press Use as cover, Amplite checks that Spotify really changed it. Spotify keeps its own cover on some playlists (like ones its AI made) even though it accepts the picture, and Amplite now tells you when that happens instead of showing a cover that isn’t there'],
+  ],
   '1.30.2': [
     ['Fixed: Make a playlist works with “thinking” models like Qwen3. Amplite now turns their thinking off for playlists, which is much faster, and reads their answer even when it comes back in a slightly different shape'],
   ],
