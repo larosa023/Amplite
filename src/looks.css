@@ -397,3 +397,188 @@ html[data-look="wall"] .side-scroll .side-head.stuck{ background:color-mix(in sr
  .lk-wave g{ will-change:transform; }
 #npBg i{ will-change:opacity; }
 .lk-wall-bg { contain:layout paint; }
+
+/* =================================================================
+   VINYL, HALO, CINEMA (1.30): three new ways for the whole app to feel
+   ================================================================= */
+
+/* picker previews */
+.look-prev-vinyl{ background:radial-gradient(circle at 24px 23px, #e8a65d 0 5px, #0e0e0e 5px 6px, #1d1d1d 6px 17px, #2b2b2b 17px 18px, transparent 18.5px), #1e1814; }
+.look-prev-vinyl i{ background:#f4ebe0; left:50px !important; width:38% !important; } .look-prev-vinyl i:nth-child(3){ background:#e8a65d; width:12px !important; height:12px; }
+.look-prev-halo{ background:radial-gradient(circle at 50% 19px, #ff7ab6 0 7px, #ffffff 7px 9px, #5b6cff 9px 11px, transparent 11.5px), #eef1f6; }
+.look-prev-halo i{ background:#151a24; left:50% !important; transform:translateX(-50%); top:35px !important; width:34% !important; height:4px !important; } .look-prev-halo i:nth-child(2), .look-prev-halo i:nth-child(3){ display:none; }
+.look-prev-cinema{ background:linear-gradient(180deg, #000 0 7px, transparent 7px 39px, #000 39px), linear-gradient(120deg, #6b4a1c, #1a1410 70%); }
+.look-prev-cinema i{ background:#f2f2f2; top:15px !important; height:9px !important; width:34% !important; border-radius:0 !important; } .look-prev-cinema i:nth-child(2){ top:27px !important; height:3px !important; } .look-prev-cinema i:nth-child(3){ background:#ffc247; width:6px; height:6px; bottom:1px; }
+
+/* the popped-out Mini Amp window keeps its own plain background */
+html[data-look] .pip-body{ background:var(--amp-lcd); }
+
+/* ======================= VINYL ======================= */
+html[data-look="vinyl"] .sidebar, html[data-look="vinyl"] .main, html[data-look="vinyl"] .player{ background:var(--panel); border-radius:16px; border:1px solid color-mix(in srgb, var(--text) 7%, transparent); }
+html[data-look="vinyl"] .brand-name{ font-weight:800; font-style:italic; letter-spacing:-.02em; }
+html[data-look="vinyl"] .view h2, html[data-look="vinyl"] .lib-head h1, html[data-look="vinyl"] .hero h1{ font-weight:700; letter-spacing:-.015em; }
+html[data-look="vinyl"] .nav-item{ border-radius:10px; }
+html[data-look="vinyl"] .nav-item.active{ background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent); }
+html[data-look="vinyl"] .hero{ background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent); }
+html[data-look="vinyl"] .card{ background:transparent; }
+html[data-look="vinyl"] .card:hover{ background:color-mix(in srgb, var(--text) 5%, transparent); }
+html[data-look="vinyl"] .card img, html[data-look="vinyl"] .card .ph{ position:relative; z-index:1; border-radius:4px; box-shadow:0 14px 30px #0008; }
+html[data-look="vinyl"] .card .card-play{ z-index:2; }
+/* a record slides out from behind each album when you point at it */
+html[data-look="vinyl"] .card:not(.round):hover .art::before{ content:''; position:absolute; top:5%; right:6%; height:90%; aspect-ratio:1; border-radius:50%; z-index:0;
+  background:radial-gradient(circle, var(--accent) 0 13%, #0c0c0c 13.5% 15%, transparent 15.5%), repeating-radial-gradient(circle, #141414 0 1.5px, #1f1f1f 1.5px 3px);
+  animation:lkDiscOut .4s cubic-bezier(.2,.8,.2,1) forwards; }
+@keyframes lkDiscOut { to { transform:translateX(13%) rotate(60deg); } }
+html[data-look="vinyl"] .play-btn{ background:var(--accent); color:var(--on-accent); }
+html[data-look="vinyl"] .np-art{ border-radius:50%; box-shadow:0 0 0 3px #0e0e0e; }
+
+.lk-vinyl{ display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:48px; align-items:center; min-height:calc(100vh - 230px); padding-bottom:30px; }
+.lk-deck{ position:relative; width:min(100%, 560px, 66vh); aspect-ratio:1.12; justify-self:center; border-radius:28px;
+  background:linear-gradient(160deg, color-mix(in srgb, var(--text) 10%, var(--panel)), color-mix(in srgb, #000 20%, var(--panel)));
+  box-shadow:0 40px 80px -30px #000b, inset 0 1px 0 color-mix(in srgb, var(--text) 12%, transparent); }
+.lk-platter{ position:absolute; left:6%; top:50%; width:76%; aspect-ratio:1; transform:translateY(-50%); border-radius:50%; background:#0a0a0a;
+  box-shadow:0 0 0 5px color-mix(in srgb, var(--text) 16%, #2a2a2a), 0 22px 44px #0009; }
+.lk-record{ position:absolute; inset:2%; border-radius:50%; background:repeating-radial-gradient(circle, #121212 0 1.5px, #1c1c1c 1.5px 3px);
+  animation:lkSpin 1.8s linear infinite; animation-play-state:paused; will-change:transform; }
+.lk-vinyl.lk-on .lk-record{ animation-play-state:running; }
+/* the light catching the grooves stays put while the record turns under it */
+.lk-platter::after{ content:''; position:absolute; inset:2%; border-radius:50%; pointer-events:none;
+  background:conic-gradient(from 20deg, #fff0, #ffffff17 7%, #fff0 16%, #fff0 50%, #ffffff12 57%, #fff0 66%); }
+.lk-label{ position:absolute; inset:32%; border-radius:50%; overflow:hidden; box-shadow:0 0 0 3px #0a0a0a; }
+.lk-label .lk-art{ position:absolute; inset:0; border-radius:50%; }
+.lk-label::after{ content:''; position:absolute; left:50%; top:50%; width:9%; height:9%; transform:translate(-50%,-50%); border-radius:50%; background:#d8d8d8; box-shadow:inset 0 1px 2px #0009; }
+@keyframes lkSpin { to { transform:rotate(360deg); } }
+.lk-arm{ position:absolute; right:6%; top:9%; width:8%; aspect-ratio:1; border-radius:50%; z-index:2;
+  background:radial-gradient(circle, #d6d6d6 0 30%, #6a6a6a 32% 58%, #2c2c2c 60%); box-shadow:0 6px 14px #0008;
+  transform:rotate(-26deg); transition:transform 1s cubic-bezier(.3,.7,.2,1); }
+.lk-vinyl.lk-on .lk-arm{ transform:rotate(0deg); }
+.lk-arm > i{ position:absolute; left:calc(50% - 3px); top:50%; width:6px; height:560%; border-radius:3px; transform-origin:50% 0; transform:rotate(24deg);
+  background:linear-gradient(90deg, #8c8c8c, #ececec 45%, #8a8a8a); box-shadow:2px 4px 8px #0007; }
+.lk-arm > i::after{ content:''; position:absolute; left:-6px; bottom:-14px; width:18px; height:26px; border-radius:3px; background:linear-gradient(90deg, #9a9a9a, #e2e2e2); transform:rotate(18deg); box-shadow:2px 4px 8px #0008; }
+.lk-vy-side{ display:flex; flex-direction:column; gap:12px; min-width:0; }
+.lk-vinyl .lk-title{ font-size:clamp(38px, 4.6vw, 68px); font-weight:700; letter-spacing:-.02em; line-height:1; }
+.lk-vinyl .lk-artist{ font-size:18px; }
+.lk-vinyl .lk-prog{ max-width:460px; margin-top:8px; }
+.lk-vinyl .lk-ctl .lk-btn:not(.lk-play){ border:1px solid color-mix(in srgb, var(--text) 16%, transparent); }
+.lk-vy-lyr .lk-l1{ font-size:21px; font-style:italic; }
+.lk-vy-next{ margin-top:18px; }
+.lk-vinyl [data-np-q="covers"]{ display:grid; grid-template-columns:repeat(4, minmax(0,110px)); gap:14px; margin-top:10px; }
+.lk-vinyl .lk-qc .lk-qa{ border-radius:4px; box-shadow:0 12px 26px #0008; transition:transform .2s; }
+.lk-vinyl .lk-qc:hover .lk-qa{ transform:translateY(-3px); }
+/* Mini Amp: a walnut cabinet */
+html[data-look="vinyl"] .amp.skin-theme{ background:repeating-linear-gradient(93deg, #0000 0 6px, #ffffff07 6px 8px, #0000 8px 15px), linear-gradient(180deg, color-mix(in srgb, #8a5a35 60%, var(--panel)), color-mix(in srgb, #4a2c18 70%, var(--bg))); border-color:#0008; }
+html[data-look="vinyl"] body:not(.pip-body) .amp.skin-theme{ border-radius:12px; }
+html[data-look="vinyl"] .amp.skin-theme .amp-lcd{ border-radius:8px; }
+html[data-look="vinyl"] .amp.skin-theme .amp-controls button{ border-radius:50%; }
+
+/* ======================= HALO ======================= */
+html[data-look="halo"] #npBg{ display:block; position:fixed !important; inset:0; z-index:0 !important; pointer-events:none; }
+html[data-look="halo"] #npBg i.on{ opacity:.3; }
+html[data-look="halo"] .app > *:not(#npBg){ position:relative; z-index:1; }
+html[data-look="halo"] .app{ gap:14px; padding:14px; }
+html[data-look="halo"] .sidebar, html[data-look="halo"] .main{ background:color-mix(in srgb, var(--panel) 90%, transparent); border-radius:28px;
+  border:1px solid color-mix(in srgb, var(--text) 6%, transparent); box-shadow:0 24px 50px -28px #0005; }
+html[data-look="halo"] .player{ border-radius:999px; padding:6px 26px 6px 10px; min-height:68px;
+  background:var(--panel); border:1px solid color-mix(in srgb, var(--text) 6%, transparent); box-shadow:0 18px 40px -16px #0006; }
+html[data-look="halo"] .np-art{ border-radius:50%; }
+html[data-look="halo"] .play-btn{ background:var(--accent); color:var(--on-accent); box-shadow:0 8px 20px color-mix(in srgb, var(--accent) 40%, transparent); }
+html[data-look="halo"] .brand-name{ font-weight:600; letter-spacing:-.02em; }
+html[data-look="halo"] .nav-item{ border-radius:999px; }
+html[data-look="halo"] .nav-item.active{ background:color-mix(in srgb, var(--accent) 12%, transparent); color:var(--accent); }
+html[data-look="halo"] .view h2, html[data-look="halo"] .lib-head h1, html[data-look="halo"] .hero h1{ font-weight:600; letter-spacing:-.025em; }
+html[data-look="halo"] .hero{ background:none; }
+html[data-look="halo"] .card{ background:transparent; border-radius:22px; }
+html[data-look="halo"] .card:hover{ background:color-mix(in srgb, var(--text) 4%, transparent); }
+html[data-look="halo"] .card img, html[data-look="halo"] .card .ph{ border-radius:18px; box-shadow:0 14px 30px -14px #0006; }
+html[data-look="halo"] .side-scroll .side-head{ background:transparent; }
+html[data-look="halo"] .side-scroll .side-head.stuck{ background:var(--panel); border-radius:12px; box-shadow:0 10px 14px -12px #0004; }
+.lite[data-look="halo"] #npBg{ display:none !important; }
+
+.lk-halo{ display:flex; flex-direction:column; align-items:center; text-align:center; gap:6px; padding:0 0 30px; }
+.lk-halo-disc{ position:relative; width:min(300px, 36vh, 60vw); aspect-ratio:1; margin:4px 0 22px; }
+.lk-halo-disc::before{ content:''; position:absolute; inset:-14%; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle, color-mix(in srgb, var(--accent) 34%, transparent), transparent 66%); opacity:.55; transition:opacity 1s; }
+.lk-halo.lk-on .lk-halo-disc::before{ opacity:1; }
+.lk-halo-ring{ position:absolute; inset:0; border-radius:50%;
+  background:conic-gradient(var(--accent) var(--p, 0%), color-mix(in srgb, var(--text) 10%, transparent) 0);
+  -webkit-mask:radial-gradient(farthest-side, #0000 calc(100% - 7px), #000 calc(100% - 6px)); mask:radial-gradient(farthest-side, #0000 calc(100% - 7px), #000 calc(100% - 6px)); }
+.lk-halo-disc .lk-art{ position:absolute; inset:18px; border-radius:50%; box-shadow:0 30px 60px -22px #0008; }
+.lk-halo .lk-title{ font-size:clamp(30px, 3.6vw, 52px); font-weight:600; letter-spacing:-.035em; line-height:1.05; }
+.lk-halo .lk-artist{ font-size:17px; }
+.lk-halo-time{ font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.lk-halo-time span + span::before{ content:'/'; margin:0 7px; opacity:.5; }
+.lk-halo-pill{ margin-top:10px; padding:8px 12px; gap:6px; border-radius:999px; background:var(--panel); border:1px solid color-mix(in srgb, var(--text) 6%, transparent); box-shadow:0 16px 36px -18px #0007; }
+.lk-halo-pill .lk-btn:not(.lk-play):hover{ background:color-mix(in srgb, var(--text) 7%, transparent); }
+.lk-halo .lk-play{ box-shadow:0 10px 24px color-mix(in srgb, var(--accent) 45%, transparent); }
+.lk-halo-lyr{ margin-top:14px; }
+.lk-halo-lyr .lk-l1{ font-size:22px; font-weight:500; }
+.lk-halo-lyr .lk-l2{ font-size:16px; font-weight:400; }
+.lk-halo-next{ margin-top:26px; display:flex; flex-direction:column; align-items:center; gap:12px; }
+.lk-halo-next .lk-kick{ color:var(--muted); }
+.lk-halo [data-np-q="covers"]{ display:flex; gap:18px; flex-wrap:wrap; justify-content:center; }
+.lk-halo .lk-qc{ width:88px; align-items:center; }
+.lk-halo .lk-qc .lk-qa{ border-radius:50%; box-shadow:0 12px 24px -12px #0007; transition:transform .2s; }
+.lk-halo .lk-qc:hover .lk-qa{ transform:scale(1.06); }
+.lk-halo .lk-qc span{ max-width:100%; font-weight:500; }
+/* Mini Amp: soft and rounded */
+html[data-look="halo"] .amp.skin-theme{ background:var(--panel); border-color:color-mix(in srgb, var(--text) 8%, transparent); }
+html[data-look="halo"] body:not(.pip-body) .amp.skin-theme{ border-radius:22px; box-shadow:0 20px 50px -18px #0006; }
+html[data-look="halo"] .amp.skin-theme .amp-lcd{ border-radius:14px; border:0; }
+html[data-look="halo"] .amp.skin-theme .amp-controls button{ border-radius:50%; background:color-mix(in srgb, var(--text) 6%, transparent); border-color:transparent; box-shadow:none; }
+
+/* ======================= CINEMA ======================= */
+html[data-look="cinema"] .app{ gap:6px; padding:6px; }
+html[data-look="cinema"] .sidebar, html[data-look="cinema"] .main{ background:var(--panel); border-radius:6px; }
+html[data-look="cinema"] .player{ position:relative; background:#000; border-radius:6px; }
+/* film perforations along the top of the player */
+html[data-look="cinema"] .player::before{ content:''; position:absolute; left:10px; right:10px; top:4px; height:4px; pointer-events:none;
+  background:repeating-linear-gradient(90deg, color-mix(in srgb, var(--text) 14%, transparent) 0 8px, transparent 8px 18px); border-radius:1px; }
+html[data-look="cinema"] .brand-name{ font-weight:400; font-size:26px; letter-spacing:.08em; text-transform:uppercase; }
+html[data-look="cinema"] .view h2{ font-weight:400; font-size:30px; letter-spacing:.04em; text-transform:uppercase; }
+html[data-look="cinema"] .lib-head h1, html[data-look="cinema"] .hero h1{ font-weight:400; letter-spacing:.02em; text-transform:uppercase; }
+html[data-look="cinema"] .nav-item{ border-radius:4px; text-transform:uppercase; letter-spacing:.1em; font-size:12px; font-weight:600; }
+html[data-look="cinema"] .nav-item.active{ background:color-mix(in srgb, var(--text) 7%, transparent); box-shadow:inset 2px 0 0 var(--accent); }
+html[data-look="cinema"] .hero{ background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent); }
+html[data-look="cinema"] .card{ background:transparent; border-radius:4px; }
+html[data-look="cinema"] .card:hover{ background:color-mix(in srgb, var(--text) 5%, transparent); }
+html[data-look="cinema"] .card img, html[data-look="cinema"] .card .ph{ border-radius:2px; box-shadow:0 18px 40px #000c; }
+html[data-look="cinema"] .play-btn{ background:var(--accent); color:var(--on-accent); }
+html[data-look="cinema"] .np-art{ border-radius:2px; }
+
+.hlook .lk-cinema{ margin:-64px -24px 0; }
+.lk-cinema{ display:flex; flex-direction:column; gap:18px; padding-bottom:24px; }
+.lk-screen{ position:relative; width:100%; aspect-ratio:2.39 / 1; max-height:64vh; overflow:hidden; background:#000; }
+.lk-cine-art{ position:absolute; inset:0; }
+.lk-cine-art img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 38%; transition:opacity .6s ease; }
+.lk-cine-art img[hidden]{ display:none; }
+.lk-cine-art img.lk-fade{ opacity:0; }
+/* letterbox bars, a vignette and a dark floor for the credits */
+.lk-screen::after{ content:''; position:absolute; inset:0; pointer-events:none; z-index:1;
+  background:linear-gradient(180deg, #000 0 6%, #0000 26%, #0000 46%, #000c 82%, #000 100%), radial-gradient(ellipse at 50% 45%, #0000 40%, #0009 100%); }
+.lk-cine-credits{ position:absolute; left:4%; bottom:22%; z-index:2; display:flex; flex-direction:column; gap:6px; max-width:62%; text-align:left; }
+.lk-cinema .lk-kick{ letter-spacing:.34em; color:var(--accent); }
+.lk-cinema .lk-title{ font-weight:400; font-size:clamp(54px, 7.4vw, 118px); line-height:.86; letter-spacing:.01em; text-transform:uppercase; color:#fff; text-shadow:0 6px 40px #000b; }
+.lk-cinema .lk-artist{ font-size:13px; font-weight:600; letter-spacing:.32em; text-transform:uppercase; color:#ffffffd9; }
+.lk-subs{ position:absolute; left:50%; bottom:5%; z-index:2; transform:translateX(-50%); width:min(80%, 860px); align-items:center; text-align:center; font-family:var(--font-ui); }
+.lk-subs .lk-l1{ font-size:clamp(17px, 1.6vw, 24px); font-weight:600; line-height:1.55; color:#fff; background:#000b; padding:2px 12px; border-radius:3px; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+.lk-subs .lk-l2{ display:none; }
+.lk-cine-bar{ display:flex; align-items:center; gap:14px; padding:0 28px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; letter-spacing:.08em; }
+.lk-cinema .lk-bar{ height:3px; }
+.lk-cine-row{ display:flex; align-items:flex-start; justify-content:space-between; gap:30px; padding:0 28px; }
+.lk-cinema .lk-ctl .lk-btn:not(.lk-play):hover{ background:color-mix(in srgb, var(--text) 8%, transparent); }
+.lk-cine-next{ width:min(420px, 48%); display:flex; flex-direction:column; gap:6px; }
+.lk-cine-next .lk-kick{ color:var(--muted); }
+.lk-cinema .lk-q .lk-qa{ border-radius:2px; }
+/* Mini Amp: a black screen with a letterboxed display */
+html[data-look="cinema"] .amp.skin-theme{ background:#000; border-color:#222; }
+html[data-look="cinema"] .amp.skin-theme .amp-lcd{ background:linear-gradient(180deg, #000 0 5px, var(--a-lcd) 5px calc(100% - 5px), #000 calc(100% - 5px)); border-color:#1a1a1a; border-radius:2px; }
+html[data-look="cinema"] .amp.skin-theme .amp-controls button{ border-radius:2px; background:#111; border-color:#2a2a2a; box-shadow:none; }
+
+/* things that move forever stop when Amplite is in the background, in Lite mode, or with reduced motion */
+html.bg-idle .lk-record{ animation-play-state:paused !important; }
+html.lite .lk-record{ animation:none !important; }
+@media (prefers-reduced-motion: reduce) { .lk-record{ animation:none !important; } .lk-arm{ transition:none; } }
+@media (max-width:1150px){
+  .lk-vinyl{ grid-template-columns:minmax(0,1fr); gap:28px; }
+  .lk-cine-row{ flex-direction:column; } .lk-cine-next{ width:100%; }
+}

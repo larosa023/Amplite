@@ -27,7 +27,7 @@ const THEMES = [
   ['amoled', 'AMOLED Black'], ['amoled-red', 'AMOLED Red'], ['amoled-pink', 'AMOLED Pink'], ['catppuccin', 'Catppuccin'], ['tokyo', 'Tokyo Night'],
   ['rosepine', 'Rosé Pine'], ['gruvbox', 'Gruvbox'], ['solarized', 'Solarized'], ['monokai', 'Monokai'],
   ['forest', 'Forest'], ['sunset', 'Sunset'], ['snow', 'Snow (light)'],
-  ['glass', 'Liquid Glass'], ['synthwave', 'Neon Drive'], ['phosphor', 'Phosphor'], ['blueprint', 'Blueprint'],
+  ['glass', 'Liquid Glass'], ['synthwave', 'Neon Drive'],
 ];
 
 /* ---------------- helpers ---------------- */
@@ -3744,6 +3744,9 @@ function applyLook(id, pal, { save = true } = {}) {
     const href = fontsUrl(l);
     if (href) { if (!fl) { fl = document.createElement('link'); fl.id = 'lookFont'; fl.rel = 'stylesheet'; document.head.append(fl); } if (fl.href !== href) fl.href = href; }
   }
+  // A popped-out Mini Amp follows the look too.
+  const aw = S.ampWin?.document;
+  if (aw) { const ar = aw.documentElement; if (l.id === 'stock') delete ar.dataset.look; else ar.dataset.look = l.id; let s2 = aw.getElementById('lookVars'); if (!s2) { s2 = aw.createElement('style'); s2.id = 'lookVars'; aw.head.append(s2); } s2.textContent = st.textContent; }
   if (save) store.set('look', l.id);
   S.vizGrad = null; S.extraKey = ''; setTimeout(sendExtra, 50);
   themeToShell();
@@ -3812,7 +3815,7 @@ function lookCarousel() {
 // Liquid Glass (and the Nocturne and Spotlight looks) show the cover as a soft wash behind the app. Rather than blurring a window-sized
 // copy of the cover live (lots of memory and a slow first paint), it uses a 12x12 blurred copy that the
 // GPU scales up: it reads the same and costs almost nothing.
-const glassOn = () => { const r = document.documentElement; return !r.classList.contains('lite') && (r.dataset.look ? ['nocturne', 'spotlight'].includes(r.dataset.look) : r.dataset.theme === 'glass'); };
+const glassOn = () => { const r = document.documentElement; return !r.classList.contains('lite') && (r.dataset.look ? ['nocturne', 'spotlight', 'halo'].includes(r.dataset.look) : r.dataset.theme === 'glass'); };
 const WASH = new Map();
 async function washOf(url) {
   if (WASH.has(url)) return WASH.get(url);
@@ -4050,6 +4053,7 @@ async function openPip() {
     }
   }
   w.document.documentElement.dataset.theme = document.documentElement.dataset.theme;
+  if (document.documentElement.dataset.look) w.document.documentElement.dataset.look = document.documentElement.dataset.look;
   if (IS_APP) w.document.documentElement.classList.add('is-app');
   S.ampWin = w; applyAccent(); S.ampWin = null;
   w.document.title = 'Amplite';

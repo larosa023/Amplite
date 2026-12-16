@@ -19,6 +19,12 @@ export const LOOKS = [
     palettes: [P('Gold', '#08080a', '#111115', '#ffffff', '#ffd166', '#ff8a5c'), P('Ice', '#07090c', '#0f1318', '#ffffff', '#7cc4ff', '#c9bbff'), P('Rose', '#0b0809', '#161013', '#ffffff', '#ff7aa8', '#ffd166'), P('Lime', '#08090a', '#111312', '#ffffff', '#d4ff5c', '#7ee0d2')] },
   { id: 'rewind', name: 'Rewind', blurb: 'Your day on a timeline: what you played, now, and next.', fonts: 'Manrope:wght@500;600;700;800', ui: 'Manrope', display: 'Manrope',
     palettes: [P('Dusk', '#0d1220', '#151c2e', '#e8ecf7', '#8fb8ff', '#c9bbff'), P('Daybreak', '#f3f5fa', '#ffffff', '#111827', '#3b6ef5', '#f59e0b'), P('Plum', '#150d1c', '#1f1428', '#f3ecf8', '#d7a6ff', '#ffb38a'), P('Graphite', '#111214', '#1b1c1f', '#ececec', '#f5c451', '#8fb8ff')] },
+  { id: 'vinyl', name: 'Vinyl', blurb: 'A turntable. Your song spins on a record, and the arm drops when you press play.', fonts: 'Fraunces:opsz,wght@9..144,500;9..144,700;9..144,800&family=Inter:wght@400;500;600;700', ui: 'Inter', display: 'Fraunces',
+    palettes: [P('Walnut', '#14100d', '#1e1814', '#f4ebe0', '#e8a65d', '#c7d6a0'), P('Cream', '#f1ebe1', '#faf6ef', '#2a2119', '#b4532a', '#3f6b5b'), P('Smoke', '#101113', '#1a1b1e', '#ececec', '#d8d8d8', '#e8a65d'), P('Oxblood', '#170a0b', '#221012', '#f7e9e6', '#ff8f73', '#f2c879')] },
+  { id: 'halo', name: 'Halo', blurb: 'Clean and bright. Your song sits in a ring of light that fills as it plays.', fonts: 'Outfit:wght@300;400;500;600;700', ui: 'Outfit', display: 'Outfit',
+    palettes: [P('Cloud', '#eef1f6', '#ffffff', '#151a24', '#5b6cff', '#ff7ab6'), P('Sand', '#f3efe8', '#fffdf9', '#221d16', '#e07a3f', '#3aa58f'), P('Mint', '#ebf4f0', '#ffffff', '#122019', '#14a37a', '#6f7dff'), P('Ink', '#0d0f14', '#161922', '#eef1f7', '#8ea2ff', '#ff8fc3')] },
+  { id: 'cinema', name: 'Cinema', blurb: 'Widescreen. Your song plays like a film, with the lyrics as subtitles.', fonts: 'Bebas+Neue&family=Inter:wght@400;500;600;700', ui: 'Inter', display: '"Bebas Neue"',
+    palettes: [P('Noir', '#050505', '#0e0e0e', '#f2f2f2', '#ffc247', '#e8e8e8'), P('Velvet', '#140405', '#1f080a', '#fbeee6', '#e8c06a', '#ff6b5e'), P('Teal & Orange', '#03090b', '#0a1417', '#eef6f6', '#ff9a4d', '#4fd1c5'), P('Silver', '#0c0c0d', '#171718', '#ffffff', '#ffffff', '#9a9a9a')] },
 ];
 export const lookById = id => LOOKS.find(l => l.id === id) || LOOKS[0];
 export const fontsUrl = l => (l.fonts ? G + l.fonts : '');
@@ -255,6 +261,27 @@ export function homeHero(id, X) {
       <div class="lk-rw-card"><span class="lk-kick">Today</span><b>${D.today.length ? `${fmtMin(Math.round(D.todayMs / 60000))} · ${D.today.length} song${D.today.length === 1 ? '' : 's'}` : 'Nothing yet'}</b></div>
       <div class="lk-rw-card lk-rw-then">${th ? `<span class="lk-kick">${esc(th.label)}</span><button data-lk="song" data-uri="${esc(th.song.uri || '')}" data-q="${esc((th.song.artist || '') + ' ' + (th.song.title || ''))}">You were ${th.song.n > 2 ? 'looping' : 'playing'} “${esc(th.song.title)}” by ${esc(th.song.artist)}. <u>Play it again?</u></button>` : `<span class="lk-kick">This day before</span><span>Keep listening and Rewind will remind you what you played on this day.</span>`}</div></footer></section>`;
   }
+
+  if (id === 'vinyl') return `<section class="lk lk-vinyl">
+    <div class="lk-deck" aria-hidden="true"><div class="lk-platter"><div class="lk-record"><div class="lk-label">${art()}</div></div></div><i class="lk-arm"><i></i></i></div>
+    <div class="lk-vy-side"><span class="lk-kick">Now spinning</span><b class="lk-title" data-np="title"></b><span class="lk-artist" data-np="artist"></span>
+      ${lyr('lk-vy-lyr')}${prog()}${ctl('', true)}
+      <div class="lk-vy-next"><span class="lk-kick">On deck</span><div data-np-q="covers" data-n="4"></div></div></div></section>`;
+
+  if (id === 'halo') return `<section class="lk lk-halo">
+    <div class="lk-halo-disc"><i class="lk-halo-ring" data-np="bar"></i>${art()}</div>
+    <b class="lk-title" data-np="title"></b><span class="lk-artist" data-np="artist"></span>
+    <div class="lk-halo-time"><span data-np="cur">0:00</span><span data-np="dur">0:00</span></div>
+    ${ctl('lk-halo-pill', true)}
+    ${lyr('lk-halo-lyr')}
+    <div class="lk-halo-next"><span class="lk-kick">Up next</span><div data-np-q="covers" data-n="5"></div></div></section>`;
+
+  if (id === 'cinema') return `<section class="lk lk-cinema">
+    <div class="lk-screen"><div class="lk-cine-art"><img data-np="art" alt=""></div>
+      <div class="lk-cine-credits"><span class="lk-kick">Now showing</span><b class="lk-title" data-np="title"></b><span class="lk-artist" data-np="artist"></span></div>
+      ${lyr('lk-subs')}</div>
+    <div class="lk-cine-bar"><span data-np="cur">0:00</span><i class="lk-bar" data-np="bar"><i></i></i><span data-np="left">-0:00</span></div>
+    <div class="lk-cine-row">${ctl('', true)}<div class="lk-cine-next"><span class="lk-kick">Coming up next</span><div data-np-q="list" data-n="3"></div></div></div></section>`;
 
   return '';
 }

@@ -2,7 +2,8 @@
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
   '1.30.0': [
-    ['Four new themes that change the whole feel (palette button → Theme): Liquid Glass, frosted see-through panels floating over a soft wash of the album you’re playing; Neon Drive, an 80s night drive with a neon sunset and a glowing grid; Phosphor, a green-screen terminal with scanlines and glowing text; and Blueprint, drafting paper with white line work and a yellow highlighter. Each one dresses the Mini Amp to match'],
+    ['Three new looks that change how the whole app feels (palette button → Look): Vinyl, a turntable where your song spins on a record and the arm drops when you press play; Halo, clean and bright, with your song in a ring of light that fills as it plays and a floating player; Cinema, widescreen, with your song playing like a film and the lyrics shown as subtitles. Each one dresses the Mini Amp to match'],
+    ['Two new themes (palette button → Theme): Liquid Glass, frosted see-through panels floating over a soft wash of the album you’re playing; and Neon Drive, an 80s night drive with a neon sunset and a glowing grid. The Mini Amp matches both'],
     ['Lighter: when Amplite is minimized or in the tray it lets go of the album covers it was holding in memory (they come back instantly when you open it), and the tray card frees itself a few minutes after you close it'],
     ['Lighter: the soft album-art background in the Nocturne look now uses a tiny pre-blurred copy of the cover, so it takes much less memory and draws faster'],
     ['Faster start: Amplite no longer waits for the copy-protection module or the shortcut check before showing its window'],
