@@ -1,6 +1,14 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.33.0': [
+    ['Artist pages: Popular is now the artist’s real top 10, in the same order as Spotify’s app. Before, Amplite guessed it from a search, which could miss songs or show fewer than 10 when another artist had the same name. Show more keeps going through their songs'],
+    ['Artist pages: the discography is complete. Albums, singles and the rest show their real totals, and a tab loads every release when you open it, not only the first 100'],
+    ['Artist pages: new All songs tab under Discography, with every song from their albums and singles, newest first and each song once'],
+    ['Artist pages: Fans also like now shows without a Last.fm key too'],
+    ['Search works more like Spotify’s: a Top result first (Spotify’s best match), then songs, artists, albums and playlists. The chips at the top show just one kind with many more results, and Show all jumps there'],
+    ['Search finds more: when you type “song - artist” or “song by artist”, Amplite also searches it that way when the first search finds little'],
+  ],
   '1.32.2': [
     ['Liquid Glass look: Home’s album cover and the now-playing glass card sit side by side now, so they no longer overlap and the cover no longer shows a doubled copy inside the card'],
   ],

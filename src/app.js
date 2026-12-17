@@ -1233,7 +1233,7 @@ async function viewLibrary(el, _arg, alive) {
 const VIEWS = { friends: async (el, _a, alive) => (await import('./friends.js')).viewFriends(el, { store, esc, svg, toast, api, resolveRec, playUris: u => playUris(u, 0), navigate, refreshPlaylists, needsEditPermission, rateLimited }, alive), timeline: async (el, _a, alive) => (await import('./timeline.js')).viewTimeline(el, {
     histItems, pool, resolveRec, playUris, api, toast, esc, svg, store, navigate, needsEditPermission, refreshPlaylists,
     forgetHistory: () => {},
-    searchFor: q => { $('#searchInput').value = q; navigate('search'); } }, alive), health: async (el, arg) => (await import('./health.js')).viewHealth(el, {
+    searchFor: q => { $('#searchInput').value = q; SR.kind = 'all'; navigate('search'); } }, alive), health: async (el, arg) => (await import('./health.js')).viewHealth(el, {
     api, pageAll, norm, img, findDuplicates, editablePlaylists, addToPlaylist, removeFromPlaylist, rewritePlaylist, needsEditPermission,
     toast, esc, svg, store, rateLimited, recKey, sameArtist, since: t => sinceStr(t) }, arg), discover: viewDiscover, releases: viewReleases, library: viewLibrary, playlists: viewPlaylists, home: viewHome, search: viewSearch, liked: viewLiked, playlist: viewPlaylist, album: viewAlbum, artist: viewArtist, stats: viewStats };
 let navToken = 0;
@@ -1553,6 +1553,47 @@ async function homeFromHistory(alive) {
   }
 }
 
+// Search, closer to Spotify's own: a top result (Spotify's best match), then songs, artists, albums
+// and playlists. The chips at the top show one kind at a time with many more results. Spotify gives
+// personal apps 10 results per request, so more results come a page (10) at a time.
+const SEARCH_KINDS = [['all', 'All'], ['track', 'Songs'], ['artist', 'Artists'], ['album', 'Albums'], ['playlist', 'Playlists']];
+const SR = { kind: 'all' };
+const normQ = v => String(v || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/^the\s+/, '').replace(/[^\p{L}\p{N}]+/gu, '');
+// Other ways to read a query that Spotify's API takes too literally, tried only when the first
+// search finds few songs: "song - artist", "artist - song", "song by artist", and the words alone.
+function searchVariants(q) {
+  const out = [], qq = v => v.replace(/"/g, '').trim();
+  const m = /^(.+?)\s+(?:-|–|—|by)\s+(.+)$/i.exec(q);
+  if (m && qq(m[1]) && qq(m[2])) out.push(`track:"${qq(m[1])}" artist:"${qq(m[2])}"`, `track:"${qq(m[2])}" artist:"${qq(m[1])}"`);
+  const clean = q.replace(/\b(feat\.?|ft\.?|featuring|lyrics|official (music )?video|audio)\b/gi, ' ').replace(/[^\p{L}\p{N}'\s]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (clean && clean.toLowerCase() !== q.toLowerCase()) out.push(clean);
+  return out;
+}
+async function searchApi(q, type, offset = 0, best = false) {
+  const query = { q: q.slice(0, 250), type, market: 'from_token', limit: 10, offset };
+  if (best) query.best_match = true;
+  try { return await api('/search', { query }); }
+  catch (e) { if (!best || e.status !== 400) throw e; delete query.best_match; return api('/search', { query }); }
+}
+const srCards = {
+  artist: a => card({ kind: 'artist', id: a.id, uri: a.uri, title: a.name, sub: 'Artist', image: img(a.images), round: true }),
+  album: a => card({ kind: 'album', id: a.id, uri: a.uri, title: a.name, sub: `${(a.release_date || '').slice(0, 4)} · ${(a.artists || []).map(x => x.name).join(', ')}`, image: img(a.images) }),
+  playlist: p => card({ kind: 'playlist', id: p.id, uri: p.uri, title: p.name, sub: 'By ' + (p.owner?.display_name || 'Spotify'), image: img(p.images) }),
+};
+function srTop(x) {
+  if (!x?.uri) return '';
+  const type = x.type || x.uri.split(':')[1];
+  const pic = type === 'track' ? img(x.album?.images, 300) : img(x.images, 300);
+  const open = type === 'track' ? (x.album?.id ? `album:${x.album.id}` : '') : `${type}:${x.id}`;
+  const sub = type === 'artist' ? 'Artist' : type === 'track' ? `Song · ${(x.artists || []).map(a => a.name).join(', ')}`
+    : type === 'album' ? `${x.album_type === 'single' ? 'Single' : 'Album'} · ${(x.artists || []).map(a => a.name).join(', ')}` : type === 'playlist' ? `Playlist · ${x.owner?.display_name || 'Spotify'}` : '';
+  return `<section class="sr-top"><h2>Top result</h2>
+    <div class="latest-card sr-top-card ${type === 'artist' ? 'round' : ''}" ${open ? `data-open="${esc(open)}"` : ''}>
+      ${pic ? `<img src="${esc(pic)}" alt="" decoding="async">` : `<div class="ph">${svg(type === 'artist' ? 'user' : 'music')}</div>`}
+      <div class="sr-top-text"><div class="latest-title">${esc(x.name)}</div><div class="muted">${esc(sub)}</div></div>
+      <button class="big-play sr-top-play" data-sr-play="${esc(x.uri)}" title="Play">${svg('play')}</button>
+    </div></section>`;
+}
 async function viewSearch(el, _, alive) {
   const input = $('#searchInput');
   setTimeout(() => input.focus());
@@ -1561,22 +1602,81 @@ async function viewSearch(el, _, alive) {
     el.innerHTML = `<div class="empty">${svg('search')}<h2>Find something to play</h2><p>Songs, artists, albums and playlists.</p></div>`;
     return;
   }
-  const d = await api('/search', { query: { q, type: 'track,artist,album,playlist', limit: 10 } });
-  if (!alive()) return;
-  const tracks = (d.tracks?.items || []).filter(Boolean).map(norm).filter(Boolean);
-  const artists = (d.artists?.items || []).filter(Boolean);
-  const albums = (d.albums?.items || []).filter(Boolean);
-  const pls = (d.playlists?.items || []).filter(Boolean);
-  if (!tracks.length && !artists.length && !albums.length && !pls.length) {
-    el.innerHTML = `<div class="empty"><h2>No results for “${esc(q)}”</h2><p>Check the spelling or try something else.</p></div>`;
+  const kind = SR.kind;
+  const chips = `<div class="seg st-range sr-chips">${SEARCH_KINDS.map(([k, l]) => `<button class="${k === kind ? 'on' : ''}" data-sr-kind="${k}">${l}</button>`).join('')}</div>`;
+  // Listeners go on the page's own box (the view itself stays across pages).
+  const wire = () => {
+    el.firstElementChild?.addEventListener('click', e => {
+      const k = e.target.closest('[data-sr-kind]'); if (k) { if (k.dataset.srKind !== SR.kind) { SR.kind = k.dataset.srKind; navigate('search', '', false); } return; }
+      const p = e.target.closest('[data-sr-play]'); if (p) { e.stopPropagation(); const u = p.dataset.srPlay; if (u.startsWith('spotify:track:')) playUris([u], 0); else playContext(u); return; }
+      const s = e.target.closest('[data-sr-see]'); if (s) { SR.kind = s.dataset.srSee; navigate('search', '', false); }
+    });
+  };
+  const noHits = `<div class="empty"><h2>No results for “${esc(q)}”</h2><p>Check the spelling or try something else.</p></div>`;
+
+  if (kind === 'all') {
+    const d = await searchApi(q, 'track,artist,album,playlist', 0, true);
+    if (!alive()) return;
+    let tracks = (d.tracks?.items || []).filter(Boolean).map(norm).filter(Boolean);
+    const artists = (d.artists?.items || []).filter(Boolean);
+    const albums = (d.albums?.items || []).filter(Boolean);
+    const pls = (d.playlists?.items || []).filter(Boolean);
+    // Few songs found: try the other readings of the query and add what they find.
+    if (tracks.length < 4) {
+      const have = new Set(tracks.map(t => t.uri));
+      for (const v of searchVariants(q)) {
+        const x = await searchApi(v, 'track').catch(() => null); if (!alive()) return;
+        for (const t of (x?.tracks?.items || []).map(norm)) if (t && !have.has(t.uri)) { have.add(t.uri); tracks.push(t); }
+        if (tracks.length >= 10) break;
+      }
+      tracks = tracks.slice(0, 10);
+    }
+    // Top result: Spotify's best match; without one, an artist whose name is exactly what you typed.
+    const want = normQ(q);
+    const top = d.best_match?.items?.[0] || artists.find(a => normQ(a.name) === want) || null;
+    if (!tracks.length && !artists.length && !albums.length && !pls.length && !top) { el.innerHTML = `<div class="pad" style="padding-top:64px">${chips}${noHits}</div>`; wire(); return; }
+    const see = (k, n) => n >= 10 ? `<button class="link-btn" data-sr-see="${k}">Show all</button>` : '';
+    el.innerHTML = `<div class="pad sr" style="padding-top:64px">${chips}
+      ${top ? srTop(top) : ''}
+      ${tracks.length ? `<section><div class="sec-head"><h2>Songs</h2>${see('track', tracks.length)}</div>${trackTable(tracks)}</section>` : ''}
+      ${artists.length ? `<section><div class="sec-head"><h2>Artists</h2>${see('artist', artists.length)}</div><div class="grid">${artists.map(srCards.artist).join('')}</div></section>` : ''}
+      ${albums.length ? `<section><div class="sec-head"><h2>Albums</h2>${see('album', albums.length)}</div><div class="grid">${albums.map(srCards.album).join('')}</div></section>` : ''}
+      ${pls.length ? `<section><div class="sec-head"><h2>Playlists</h2>${see('playlist', pls.length)}</div><div class="grid">${pls.map(srCards.playlist).join('')}</div></section>` : ''}
+    </div>`;
+    wire(); markPlaying();
     return;
   }
-  el.innerHTML = `<div class="pad" style="padding-top:64px">
-    ${tracks.length ? `<section><h2>Songs</h2>${trackTable(tracks)}</section>` : ''}
-    ${artists.length ? `<section><h2>Artists</h2><div class="grid">${artists.map(a => card({ kind: 'artist', id: a.id, uri: a.uri, title: a.name, sub: 'Artist', image: img(a.images), round: true })).join('')}</div></section>` : ''}
-    ${albums.length ? `<section><h2>Albums</h2><div class="grid">${albums.map(a => card({ kind: 'album', id: a.id, uri: a.uri, title: a.name, sub: `${(a.release_date || '').slice(0, 4)} · ${(a.artists || []).map(x => x.name).join(', ')}`, image: img(a.images) })).join('')}</div></section>` : ''}
-    ${pls.length ? `<section><h2>Playlists</h2><div class="grid">${pls.map(p => card({ kind: 'playlist', id: p.id, uri: p.uri, title: p.name, sub: 'By ' + (p.owner?.display_name || 'Spotify'), image: img(p.images) })).join('')}</div></section>` : ''}
-  </div>`;
+
+  // One kind: the first 30 results, then 20 more each time you ask, up to Spotify's limit.
+  const key = { track: 'tracks', artist: 'artists', album: 'albums', playlist: 'playlists' }[kind];
+  const seen = new Set();
+  const page = async off => {
+    const ps = await Promise.all([off, off + 10].map(o => searchApi(q, kind, o).catch(() => null)));
+    const items = ps.flatMap(p => (p?.[key]?.items || []).filter(Boolean)).filter(x => x.uri && !seen.has(x.uri) && seen.add(x.uri));
+    return { items, more: ps.some(p => p?.[key]?.next) && off + 20 < 300 };
+  };
+  const [a1, a2] = await Promise.all([page(0), searchApi(q, kind, 20).catch(() => null)]);
+  if (!alive()) return;
+  let items = [...a1.items, ...(a2?.[key]?.items || []).filter(x => x?.uri && !seen.has(x.uri) && seen.add(x.uri))];
+  let off = 30, more = !!a2?.[key]?.next;
+  if (kind === 'track' && items.length < 10) for (const v of searchVariants(q)) {
+    const x = await searchApi(v, 'track').catch(() => null); if (!alive()) return;
+    (x?.tracks?.items || []).forEach(t => { if (t?.uri && !seen.has(t.uri)) { seen.add(t.uri); items.push(t); } });
+  }
+  if (!items.length) { el.innerHTML = `<div class="pad" style="padding-top:64px">${chips}${noHits}</div>`; wire(); return; }
+  const li = S.lists.length;
+  el.innerHTML = `<div class="pad sr" style="padding-top:64px">${chips}
+    <section>${kind === 'track' ? trackTable(items.map(norm).filter(Boolean)) : `<div class="grid" id="srGrid">${items.map(srCards[kind]).join('')}</div>`}</section>
+    ${more ? '<button class="pill-btn ghost" data-sr-more>Show more</button>' : ''}</div>`;
+  wire(); markPlaying();
+  el.querySelector('[data-sr-more]')?.addEventListener('click', async e => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Loading…';
+    const r = await page(off); off += 20;
+    if (!alive()) return;
+    if (kind === 'track') { const L = S.lists[li]; if (L) r.items.map(norm).filter(Boolean).forEach(t => appendToList(L, t)); markPlaying(); }
+    else $('#srGrid')?.insertAdjacentHTML('beforeend', r.items.map(srCards[kind]).join(''));
+    if (!r.more || !r.items.length) b.remove(); else { b.disabled = false; b.textContent = 'Show more'; }
+  });
 }
 
 async function viewLiked(el, _, alive) {
@@ -1662,6 +1762,24 @@ async function fillHidden(tracks) {
     if (!here() || rateLimited()) return;
     try { put([await api(`/tracks/${id}`, { bg: true })]); } catch {}
   });
+}
+
+// Full song details for a list of song ids, in the same order. Up to 50 per request (Spotify allows
+// this again for personal apps since December 2026); if that's refused, one by one, 3 at a time.
+// The batch was refused before December, so a refusal remembered from then is forgotten once.
+if (!store.get('batchRetry1232', false)) { store.set('tracksBatchOff', 0); store.set('batchRetry1232', true); }
+async function tracksByIds(ids, { max = 50, bg = false } = {}) {
+  ids = [...new Set(ids.filter(id => /^[A-Za-z0-9]{22}$/.test(String(id || ''))))];
+  const by = new Map();
+  if (Date.now() - (store.get('tracksBatchOff', 0) || 0) > 7 * 864e5) {
+    for (let i = 0; i < ids.length; i += 50) {
+      try { const d = await api('/tracks', { bg, query: { ids: ids.slice(i, i + 50).join(','), market: 'from_token' } }); (d?.tracks || []).forEach(t => { const n = norm(t); if (n) by.set(n.id, n); }); }
+      catch (e) { if ([400, 403, 404].includes(e.status)) store.set('tracksBatchOff', Date.now()); break; }
+    }
+  }
+  const left = ids.filter(id => !by.has(id)).slice(0, max);
+  if (left.length) await pool(left, 3, async id => { if (rateLimited()) return; try { const n = norm(await api(`/tracks/${id}`, { bg, query: { market: 'from_token' } })); if (n) by.set(id, n); } catch {} });
+  return ids.map(id => by.get(id)).filter(Boolean);
 }
 
 // A Blend or Spotify mix the Web API won't open at all: name and cover from Spotify's public info,
@@ -2142,33 +2260,99 @@ const GROUPS = [['album', 'Albums'], ['single', 'Singles & EPs'], ['compilation'
 
 // Artist pages: everything they need is fetched once and kept for 10 minutes, and starts loading
 // the moment you hover an artist link, so opening one (or going back to it) is close to instant.
+// Releases: the first page of each kind (albums, singles …) comes with the page and gives the real
+// totals; the rest of a kind loads when you open its tab, so big discographies are complete without
+// dozens of requests up front. Spotify pages these 10 at a time for personal apps.
 const ART = new Map();
+const REL_MAX = 500, relQuery = (g, offset = 0) => ({ include_groups: g, limit: 10, offset });
+// The same release often comes more than once (clean and explicit, or one per country).
+const relKey = a => `${String(a.name || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')}|${a.album_type}|${a.total_tracks}`;
+function dedupeReleases(list) { const seen = new Set(); return list.filter(a => a && !seen.has(relKey(a)) && seen.add(relKey(a))); }
 function artistData(id) {
   const c = ART.get(id); if (c && Date.now() - c.at < 600e3) return c;
   const ar = api(`/artists/${id}`);
-  // Releases one group at a time (fewer requests at once), retrying a failed group after a pause.
+  // First page of each kind, two kinds at a time, retrying a failed one after a pause.
   // If one still fails, the page offers a Retry instead of showing an empty discography.
   const groups = (async () => {
     const one = async g => {
       for (let i = 0; i < 3; i++) {
-        try { return await pageAll(`/artists/${id}/albums`, { include_groups: g, limit: 10 }, g === 'appears_on' ? 30 : 100); }
+        try { const d = await api(`/artists/${id}/albums`, { query: relQuery(g) }); const items = (d?.items || []).filter(Boolean); return { g, items: dedupeReleases(items), total: d?.total ?? items.length, full: !d?.next || (d?.total ?? 0) <= 10 }; }
         catch (e) { if (i < 2) await sleep(e?.status === 429 ? 3000 : 900); }
       }
       ART.delete(id); throw new Error('releases');
     };
     const out = [];
-    for (let i = 0; i < GROUPS.length; i += 2) out.push(...await Promise.all(GROUPS.slice(i, i + 2).map(([g]) => one(g)))); // two at a time
+    for (let i = 0; i < GROUPS.length; i += 2) out.push(...await Promise.all(GROUPS.slice(i, i + 2).map(([g]) => one(g))));
     return out;
   })();
   groups.catch(() => {});
-  const popular = ar.then(a => api('/search', { query: { q: `artist:"${a.name.replace(/"/g, '')}"`, type: 'track', market: 'from_token', limit: 10 } }))
-    .then(d => (d.tracks?.items || []).map(norm).filter(t => t && t.artists.some(a => a.id === id))).catch(() => []);
+  // Popular: the artist's real top 10 from Spotify's public artist widget (in Spotify's order),
+  // with the full song details from the Web API. If the widget can't be read, a search for their songs.
+  const popular = (async () => {
+    const top = IS_APP && window.amplite.mix ? await window.amplite.mix('top', { id }).catch(() => null) : null;
+    const ids = (top?.tracks || []).map(t => t.id);
+    if (ids.length) { const list = await tracksByIds(ids).catch(() => []); if (list.length >= Math.min(5, ids.length)) return { list, top: true }; }
+    const a = await ar;
+    const d = await api('/search', { query: { q: `artist:"${a.name.replace(/"/g, '')}"`, type: 'track', market: 'from_token', limit: 10 } });
+    return { list: (d.tracks?.items || []).map(norm).filter(t => t && t.artists.some(x => x.id === id)), top: false };
+  })().catch(() => ({ list: [], top: false }));
   const listeners = IS_APP ? (window.amplite.artistListeners?.(id) || Promise.resolve(null)).catch(() => null) : Promise.resolve(null);
   const e = { at: Date.now(), ar, groups, popular, listeners };
   ar.catch(() => ART.delete(id));
   ART.set(id, e);
   if (ART.size > 40) ART.delete(ART.keys().next().value);
   return e;
+}
+// The rest of one kind of release (everything past the first page), 3 pages at a time.
+function loadAllReleases(id, G) {
+  if (G.full) return Promise.resolve(G);
+  return (G.loading ??= (async () => {
+    const want = Math.min(G.total, REL_MAX), offs = [];
+    for (let o = 10; o < want; o += 10) offs.push(o);
+    const got = [...G.items];
+    for (let i = 0; i < offs.length; i += 3) {
+      const pages = await Promise.all(offs.slice(i, i + 3).map(async o => {
+        for (let k = 0; k < 2; k++) { try { return await api(`/artists/${id}/albums`, { query: relQuery(G.g, o) }); } catch (e) { if (e?.status === 429) break; await sleep(900); } }
+        G.partial = true; return null;
+      }));
+      pages.forEach(p => got.push(...(p?.items || []).filter(Boolean)));
+      if (rateLimited()) { G.partial = true; break; }
+    }
+    G.items = dedupeReleases(got); G.full = true; G.loading = null;
+    return G;
+  })());
+}
+// Every song from an artist's albums and singles, newest release first, each song once.
+// Albums come 20 at a time with their song lists (Spotify allows this again for personal apps);
+// if that's refused, one album at a time for the newest 60.
+async function artistAllSongs(id, D) {
+  return (D.songs ??= (async () => {
+    const gs = await D.groups;
+    const [al, si] = await Promise.all([loadAllReleases(id, gs[0]), loadAllReleases(id, gs[1])]);
+    const rels = [...al.items, ...si.items].sort((a, b) => (b.release_date || '').localeCompare(a.release_date || '') || (a.album_type === 'album' ? -1 : 1)).slice(0, 400);
+    const full = new Map();
+    if (Date.now() - (store.get('albumsBatchOff', 0) || 0) > 7 * 864e5) {
+      for (let i = 0; i < rels.length; i += 20) {
+        try { const d = await api('/albums', { query: { ids: rels.slice(i, i + 20).map(a => a.id).join(','), market: 'from_token' } }); (d?.albums || []).forEach(a => a && full.set(a.id, a)); }
+        catch (e) { if ([400, 403, 404].includes(e.status)) store.set('albumsBatchOff', Date.now()); break; }
+      }
+    }
+    const left = rels.filter(a => !full.has(a.id)).slice(0, 60);
+    if (left.length) await pool(left, 3, async a => { if (rateLimited()) return; try { full.set(a.id, await api(`/albums/${a.id}`, { query: { market: 'from_token' } })); } catch {} });
+    const out = [], seen = new Set();
+    for (const r of rels) {
+      const a = full.get(r.id); if (!a) continue;
+      let items = a.tracks?.items || [], next = a.tracks?.next;
+      while (next && items.length < 300) { try { const p = await api(next); items = items.concat(p?.items || []); next = p?.next; } catch { break; } }
+      for (const t of items) {
+        if (!t?.artists?.some(x => x.id === id)) continue;
+        const k = String(t.name || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+        if (!k || seen.has(k)) continue; seen.add(k);
+        const n = norm({ ...t, album: { id: a.id, name: a.name, images: a.images } }); if (n) out.push(n);
+      }
+    }
+    return { list: out, partial: !!(al.partial || si.partial) || rels.some(r => !full.has(r.id)) };
+  })().catch(e => { D.songs = null; throw e; }));
 }
 let artHoverT = 0;
 document.addEventListener('pointerover', e => {
@@ -2221,7 +2405,6 @@ async function viewArtist(el, id, alive) {
   // monthly listeners (from Spotify's public artist page)
   D.listeners.then(v => { const m = $('#artMonthly'); if (!m || !alive()) return; if (v) { m.innerHTML = `<b>${esc(v)}</b> monthly listeners`; m.classList.remove('skel-stat'); m.classList.add('fade-in'); } else m.remove(); });
   // buttons
-  let more = 10;
   el.querySelector('.art-actions').addEventListener('click', async e => {
     if (e.target.closest('[data-art-shuffle]')) { const ok = S.lists[0]?.tracks.filter(t => t.playable) || []; if (ok.length) playUris((await smartOrder(ok)).map(t => t.uri), 0); }
     if (e.target.closest('[data-art-radio]')) artistRadio(ar, popular);
@@ -2229,24 +2412,36 @@ async function viewArtist(el, id, alive) {
   });
   isFollowing(ar).then(f => { const b = $('#followBtn'); if (!b || !alive()) return; b.disabled = false; if (f) { b.classList.add('on'); b.textContent = 'Following'; } });
   tintFrom(img(ar.images, 160)).then(c => { if (c && alive()) $('#artHero')?.style.setProperty('--tint', c); });
-  // 2) popular songs
-  D.popular.then(list => {
+  // 2) popular songs: Spotify's own top 10 for the artist, then more of their songs on request
+  D.popular.then(({ list, top }) => {
     if (!alive()) return; popular = list;
     const box = $('#artPop'); if (!box) return;
+    const popLi = S.lists.length;
     box.innerHTML = `<div class="sec-head"><h2>Popular</h2></div>
-      ${popular.length ? trackTable(popular, { context: null, showAlbum: true, showArt: true }) : '<p class="muted">Spotify didn’t return songs for this artist — hit play to hear them.</p>'}
-      ${popular.length >= 10 ? '<button class="pill-btn ghost" data-art-more>Show more</button>' : ''}`;
+      ${popular.length ? trackTable(popular, { context: null, showAlbum: true, showArt: true }) : '<p class="muted">Spotify didn’t return songs for this artist just now. Their albums are below, or hit play to hear them.</p>'}
+      ${popular.length ? `<button class="pill-btn ghost" data-art-more title="${top ? 'More of their songs, after their top 10' : 'More of their songs'}">Show more</button>` : ''}`;
     box.classList.add('fade-in'); markPlaying();
     if (popular.length > 2) el.querySelector('[data-art-shuffle]')?.removeAttribute('hidden');
+    // More songs: Spotify's search for the artist, 10 at a time, skipping songs already shown
+    // and other artists with the same name. Keeps going until a page adds nothing new.
+    let more = 0, empty = 0;
     box.querySelector('[data-art-more]')?.addEventListener('click', async e => {
-      const b = e.currentTarget; b.disabled = true;
+      const b = e.currentTarget; b.disabled = true; b.textContent = 'Loading…';
       try {
-        const d = await api('/search', { query: { q: `artist:"${ar.name.replace(/"/g, '')}"`, type: 'track', market: 'from_token', limit: 10, offset: more } }); more += 10;
-        const L = S.lists[0], have = new Set(L.orig.map(t => t.uri));
-        const add = (d.tracks?.items || []).map(norm).filter(t => t && t.artists.some(a => a.id === id) && !have.has(t.uri));
-        add.forEach(t => appendToOpenList(t));
-        if (!add.length || more >= 50) b.remove(); else b.disabled = false;
-      } catch { b.disabled = false; }
+        const L = S.lists[popLi]; if (!L) return;
+        const have = new Set(L.orig.map(t => t.uri)), names = new Set(L.orig.map(t => t.name.toLowerCase()));
+        let added = 0;
+        while (!added && more < 200 && empty < 2) {
+          const d = await api('/search', { query: { q: `artist:"${ar.name.replace(/"/g, '')}"`, type: 'track', market: 'from_token', limit: 10, offset: more } }); more += 10;
+          const items = d.tracks?.items || [];
+          const add = items.map(norm).filter(t => t && t.artists.some(a => a.id === id) && !have.has(t.uri) && !names.has(t.name.toLowerCase()));
+          add.forEach(t => { have.add(t.uri); names.add(t.name.toLowerCase()); appendToList(L, t); });
+          added += add.length; if (!add.length) empty++; else empty = 0;
+          if (!items.length || !d.tracks?.next) { empty = 2; break; }
+        }
+        if (empty >= 2 || more >= 200) { b.remove(); if (!added) toast(`That’s all of ${ar.name}’s songs Spotify’s search finds. All songs under Discography lists every one.`); }
+        else { b.disabled = false; b.textContent = 'Show more'; }
+      } catch { b.disabled = false; b.textContent = 'Show more'; }
     });
     artistHistory(ar.name).then(h => { if (alive()) renderArtistYou(ar, h, popular); });
   });
@@ -2258,11 +2453,10 @@ async function viewArtist(el, id, alive) {
   });
   D.groups.then(groups => {
     if (!alive()) return;
-    const rel = groups.map(list => [...list].sort((a, b) => (b.release_date || '').localeCompare(a.release_date || '')));
-    const own = [...rel[0], ...rel[1]].sort((a, b) => (b.release_date || '').localeCompare(a.release_date || ''));
-    const latest = own[0], counts = rel.map(r => r.length);
+    const byDate = list => [...list].sort((a, b) => (b.release_date || '').localeCompare(a.release_date || ''));
+    const latest = byDate([...groups[0].items, ...groups[1].items])[0], counts = groups.map(G => G.total);
     const tab = store.get('artTab', 'album');
-    const firstTab = counts[GROUPS.findIndex(g => g[0] === tab)] ? tab : (GROUPS.find((g, i) => counts[i])?.[0] || 'album');
+    const firstTab = tab === 'songs' && (counts[0] || counts[1]) ? 'songs' : counts[GROUPS.findIndex(g => g[0] === tab)] ? tab : (GROUPS.find((g, i) => counts[i])?.[0] || 'album');
     const lt = $('#artLatest');
     if (lt && latest) { lt.innerHTML = `<section class="art-latest fade-in"><h2>Latest release</h2>
           <button class="latest-card" data-open="album:${esc(latest.id)}">
@@ -2272,23 +2466,48 @@ async function viewArtist(el, id, alive) {
           </button></section>`; }
     const ds = $('#artDiscSec'); if (!ds) return;
     ds.innerHTML = `<div class="sec-head"><h2>Discography</h2>
-      <div class="seg st-range">${GROUPS.map(([g, l], i) => counts[i] ? `<button class="${g === firstTab ? 'on' : ''}" data-art-tab="${g}">${l} <em>${counts[i]}${counts[i] >= (g === 'appears_on' ? 30 : 100) ? '+' : ''}</em></button>` : '').join('')}</div></div>
-      <div class="grid" id="artDisc"></div>`;
+      <div class="seg st-range">${GROUPS.map(([g, l], i) => counts[i] ? `<button class="${g === firstTab ? 'on' : ''}" data-art-tab="${g}">${l} <em>${counts[i]}</em></button>` : '').join('')}${counts[0] || counts[1] ? `<button class="${firstTab === 'songs' ? 'on' : ''}" data-art-tab="songs" title="Every song from their albums and singles">All songs <em id="artSongsN"></em></button>` : ''}</div></div>
+      <div id="artDisc"></div>`;
     ds.classList.add('fade-in');
-    const drawDisc = g => {
-      const list = rel[GROUPS.findIndex(x => x[0] === g)] || [];
-      $('#artDisc').innerHTML = list.length ? list.map(a => card({ kind: 'album', id: a.id, uri: a.uri, title: a.name, image: img(a.images),
-        sub: `${(a.release_date || '').slice(0, 4)} · ${g === 'appears_on' ? a.artists?.[0]?.name || '' : a.album_type === 'single' ? (a.total_tracks > 1 ? 'EP' : 'Single') : a.album_type === 'compilation' ? 'Compilation' : 'Album'}` })).join('')
-        : '<p class="muted">Nothing here.</p>';
+    let shown = '';
+    const drawDisc = async g => {
+      shown = g; const box = $('#artDisc'); if (!box) return;
+      if (g === 'songs') {
+        box.innerHTML = skelRows(8);
+        try {
+          const r = await artistAllSongs(id, D);
+          if (!alive() || shown !== 'songs' || !$('#artDisc')) return;
+          const n = $('#artSongsN'); if (n) n.textContent = r.list.length;
+          $('#artDisc').innerHTML = r.list.length ? trackTable(r.list, { context: null, showAlbum: true, showArt: true })
+            + (r.partial ? '<p class="muted small-note">Spotify was busy, so a few releases may be missing. Open this page again later for the rest.</p>' : '')
+            : '<p class="muted">Spotify didn’t send their songs just now.</p>';
+          markPlaying();
+        } catch { if (alive() && shown === 'songs') $('#artDisc').innerHTML = '<p class="muted">Spotify didn’t send their songs just now. Try again in a moment.</p>'; }
+        return;
+      }
+      const G = groups[GROUPS.findIndex(x => x[0] === g)];
+      const draw = () => {
+        const list = byDate(G?.items || []), b = $('#artDisc'); if (!b || shown !== g) return;
+        b.innerHTML = list.length ? `<div class="grid">${list.map(a => card({ kind: 'album', id: a.id, uri: a.uri, title: a.name, image: img(a.images),
+          sub: `${(a.release_date || '').slice(0, 4)} · ${g === 'appears_on' ? a.artists?.[0]?.name || '' : a.album_type === 'single' ? (a.total_tracks > 1 ? 'EP' : 'Single') : a.album_type === 'compilation' ? 'Compilation' : 'Album'}` })).join('')}</div>`
+          + (!G.full ? `<p class="muted small-note"><span class="nr-spin"></span>Loading the other ${Math.min(G.total, REL_MAX) - G.items.length}…</p>` : G.partial ? '<p class="muted small-note">Spotify was busy, so a few may be missing. Open this page again later for the rest.</p>' : '')
+          : '<p class="muted">Nothing here.</p>';
+      };
+      draw();
+      if (G && !G.full) { await loadAllReleases(id, G).catch(() => {}); if (alive()) draw(); }
     };
     drawDisc(firstTab);
     ds.querySelector('.seg')?.addEventListener('click', e => { const b = e.target.closest('[data-art-tab]'); if (!b) return; ds.querySelectorAll('[data-art-tab]').forEach(x => x.classList.toggle('on', x === b)); store.set('artTab', b.dataset.artTab); drawDisc(b.dataset.artTab); });
   });
-  // 4) biography and similar artists (Last.fm)
+  // 4) biography and similar artists (Last.fm when there's a key; otherwise similar artists from Deezer)
   const lf = IS_APP ? await window.amplite.lastfm('artist', { name: ar.name }).catch(() => null) : null;
   if (!alive()) return;
   renderArtistAbout(ar, lf?.ok ? lf.artist : null);
-  if (lf?.ok) renderSimilarArtists(lf.artist.similar, alive);
+  if (lf?.ok && lf.artist.similar?.length) renderSimilarArtists(lf.artist.similar, alive);
+  else if (IS_APP && window.amplite.mix) {
+    const r = await window.amplite.mix('similar', { name: ar.name }).catch(() => null);
+    if (alive() && r?.artists?.length) renderSimilarArtists(r.artists, alive);
+  }
 }
 function renderArtistYou(ar, h, popular) {
   const box = $('#artYou'); if (!box) return;
@@ -2631,6 +2850,14 @@ async function undoRemove(pl, restore) {
 }
 
 // After adding from the "Add songs" panel, show the song at the bottom of the open playlist right away.
+// Add one song to the end of a list that's on screen (any list on the page, not only the first).
+function appendToList(L, t) {
+  const body = $(`.tracks[data-list="${L.li}"] .tbody`); if (!body) return false;
+  const sorted = L.tracks !== L.orig;
+  L.orig = [...L.orig, t]; L.tracks = sorted ? [...L.tracks, t] : L.orig;
+  if (body.querySelectorAll('.trow').length === L.tracks.length - 1) body.insertAdjacentHTML('beforeend', trackRows([t], L, L.tracks.length - 1));
+  return true;
+}
 function appendToOpenList(t) {
   const L = S.lists[0], body = $('.tracks[data-list="0"] .tbody');
   if (!L || !body) return false;
@@ -4024,7 +4251,7 @@ function lookAction(e) {
   else if (['stats', 'discover', 'releases', 'timeline'].includes(a)) navigate(a, '');
   else if ((a === 'album' || a === 'playlist') && b.dataset.id) navigate(a, b.dataset.id);
   else if (a === 'artist' && b.dataset.id) navigate('artist', b.dataset.id);
-  else if (a === 'search' || (a === 'artist' && !b.dataset.id)) { $('#searchInput').value = b.dataset.q || ''; navigate('search'); }
+  else if (a === 'search' || (a === 'artist' && !b.dataset.id)) { $('#searchInput').value = b.dataset.q || ''; SR.kind = 'all'; navigate('search'); }
   else if (a === 'qplay') { const i = LK.queue.findIndex(t => t.uri === b.dataset.uri); if (i >= 0) playUris(LK.queue.slice(i).map(t => t.uri)); }
   else if (a === 'song') {
     if (b.dataset.uri) playUris([b.dataset.uri]);
@@ -4457,6 +4684,7 @@ function bind() {
   let st;
   $('#searchInput').addEventListener('input', () => {
     clearTimeout(st);
+    if (S.cur?.name !== 'search') SR.kind = 'all';
     st = setTimeout(() => navigate('search', '', S.cur?.name !== 'search'), 300);
   });
 
@@ -4959,7 +5187,7 @@ function initUpdates() {
 const PREFETCH = {
   playlist: id => [api(`/playlists/${id}`), api(`/playlists/${id}/items`, { query: { limit: 50, offset: 0 } })],
   album: id => [api(`/albums/${id}`)],
-  artist: id => [api(`/artists/${id}`), api(`/artists/${id}/albums`, { query: { include_groups: 'album,single', limit: 10 } })],
+  artist: id => [api(`/artists/${id}`), api(`/artists/${id}/albums`, { query: relQuery('album') }), api(`/artists/${id}/albums`, { query: relQuery('single') })],
   liked: () => [api('/me/tracks', { query: { limit: 50, offset: 0 } })],
 };
 function bindPrefetch() {

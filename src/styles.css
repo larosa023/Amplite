@@ -1632,3 +1632,13 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 [data-theme="synthwave"] .amp.skin-theme .amp-title { color:#ff8fd4; text-shadow:0 0 6px #ff2fb4; }
 [data-theme="synthwave"] .amp.skin-theme .amp-grip { background:repeating-linear-gradient(180deg, #ff2fb4aa 0 1px, transparent 1px 2px); }
 
+
+/* search: kind chips and top result */
+.sr-chips { margin-bottom:18px; }
+.sr section { margin-bottom:22px; }
+.sr-top-card { position:relative; cursor:pointer; max-width:620px; }
+.sr-top-card.round img, .sr-top-card.round .ph { border-radius:50%; }
+.sr-top-text { min-width:0; flex:1; }
+.sr-top-text .latest-title { display:block; font-size:24px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sr-top-play { width:48px; height:48px; flex:none; opacity:0; transform:translateY(6px); transition:opacity .15s, transform .15s; }
+.sr-top-card:hover .sr-top-play, .sr-top-play:focus-visible { opacity:1; transform:none; }

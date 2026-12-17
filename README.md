@@ -25,7 +25,7 @@ A lightweight Spotify desktop app for Windows, with themes and a mini amp.
 - **Share your stats**: the **Share** button on the Stats page makes a Wrapped-style image of your week, month or year (minutes, top artists, top song, streak). **Copy image** to paste into Discord or a chat, or save it as a PNG.
 - **Desktop lyrics**: a see-through, always-on-top strip with the current line of synced lyrics, with a karaoke fill and the next line underneath. Turn it on with **Desktop** in the lyrics panel, the tray menu, or Settings → General. Drag it where you want it, then **Lock** it so clicks pass through.
 - **AI playlists**: the ✨ next to *Your playlists*. Describe a playlist ("late-night drive, moody 2000s rock") and a model running on your own PC through [Ollama](https://ollama.com) picks the songs; Amplite finds them on Spotify so you can play them or save the playlist. Free and private. Needs Ollama with a chat model (e.g. `ollama pull llama3.1`).
-- **Artist pages**: a banner tinted from the artist's photo, listener and scrobble counts and your own scrobbles (Last.fm), genres, **Follow**, **Shuffle** and **Radio** (their songs mixed with similar artists), their latest release, popular songs (with *Show more*), a **You & them** card from your history (minutes, plays, rank among your artists, your most-played songs), a biography, a discography split into Albums / Singles & EPs / Compilations / Appears on, and **Fans also like**.
+- **Artist pages**: a banner tinted from the artist's photo, listener and scrobble counts and your own scrobbles (Last.fm), genres, **Follow**, **Shuffle** and **Radio** (their songs mixed with similar artists), their latest release, their **Popular** top 10 in Spotify's own order (with *Show more*), a **You & them** card from your history (minutes, plays, rank among your artists, your most-played songs), a biography, a complete discography split into Albums / Singles & EPs / Compilations / Appears on, an **All songs** list (every song from their albums and singles, each once), and **Fans also like** (from Last.fm, or Deezer without a key).
 - **Album pages**: type (album, EP, single), total length and discs, release date, label and credits, a **You & this album** card (plays, minutes, how many of its songs you've heard, your favourite) and **More by** the artist.
 - **Playlist details**: total length, when it was last updated, who's mostly on it ("Mostly Deftones 12 · Chevelle 8 …") and how often you've played its songs.
 - **About this song** (`I`, or the ⓘ next to lyrics): the cover in full size, album, track number, release date, label, explicit tag, your plays of the song and artist, a short artist bio and what's up next.
@@ -57,7 +57,7 @@ A lightweight Spotify desktop app for Windows, with themes and a mini amp.
 - **Collapsible sidebar** (button at the top of the sidebar, or `Ctrl+B`). Hide sidebar items you don't use by right-clicking them or in Settings → General → Sidebar. and a **Lite mode** that turns off effects for lower CPU/GPU use.
 - **Auto-updates**: Amplite checks GitHub Releases, downloads new versions in the background, and shows a restart button in the title bar. You can also use **Check for updates** in the account menu.
 - **Media keys** (play/pause, next, previous) work even when Amplite isn't focused.
-- Home (recently played and your top tracks), search, Liked Songs, playlists, albums and artists.
+- Home (recently played and your top tracks), search (a **Top result**, then songs, artists, albums and playlists; the chips at the top show one kind with many more results), Liked Songs, playlists, albums and artists.
 - Plays music itself at **320 kbps** through a built-in audio engine, or acts as a remote for Spotify on your other devices.
 - Shortcuts: `Space` play/pause · `Ctrl+←/→` previous/next · `M` mini amp · `/` search · `Ctrl+B` sidebar · `Ctrl+,` settings · `Ctrl+1–9` pinned items · `Q` queue · `L` lyrics · `I` about this song · `F` full screen.
 
@@ -140,7 +140,7 @@ Every push to `main` builds the installer on GitHub Actions and publishes it as 
 - The developer app owner needs **Spotify Premium**, and so does playback.
 - Development mode allows up to 5 users, each added under User Management.
 - Track lists only load for playlists you own or collaborate on. Other playlists still play.
-- Search returns up to 10 results per type.
+- Search returns up to 10 results per request, so Amplite asks for more pages when you open one kind or press *Show more*.
 - The mini amp visualizer is animated. The audio is DRM-protected, so it can't be analyzed.
 
 ## Project layout
