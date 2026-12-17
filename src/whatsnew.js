@@ -8,6 +8,7 @@ export const NOTES = {
     ['Artist pages: Fans also like now shows without a Last.fm key too'],
     ['Search works more like Spotify’s: a Top result first (Spotify’s best match), then songs, artists, albums and playlists. The chips at the top show just one kind with many more results, and Show all jumps there'],
     ['Search finds more: when you type “song - artist” or “song by artist”, Amplite also searches it that way when the first search finds little'],
+    ['Liquid Glass look: the hover drop now forms right where your cursor is instead of flying in from far-off spots, and only slides to nearby buttons and rows'],
   ],
   '1.32.3': [
     ['Liquid Glass look: hovering is liquid glass now. Instead of a flat color, a drop of glass slides from button to button and row to row, stretching into each one’s shape, with a soft light inside that follows your cursor. It squeezes a little when you click. It’s one small piece of glass, so it stays smooth, and Lite mode keeps the plain hover'],
