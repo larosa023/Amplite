@@ -214,6 +214,15 @@ async function lfmSimilar({ tracks = [], artists = [], limit = 25 } = {}) {
   ]);
   return out;
 }
+// Playlist maker: artists like one artist, and the top artists for a tag (a genre or mood).
+async function lfmArtistsLike(name, limit = 25) {
+  const j = await lfmPublic('artist.getSimilar', { artist: name, limit: String(Math.min(50, limit)) });
+  return (j.similarartists?.artist || []).map(x => ({ name: x.name, match: +x.match || 0 }));
+}
+async function lfmTagArtists(tag, limit = 30) {
+  const j = await lfmPublic('tag.getTopArtists', { tag, limit: String(Math.min(50, limit)) });
+  return (j.topartists?.artist || []).map(x => x.name).filter(Boolean);
+}
 // Weekly Discover mix: artists similar to your favourites that you've never played, one popular
 // song from each. "seeds" are your top artist names, "known" every artist name you've played.
 async function lfmDiscover({ seeds = [], known = [], want = 30 } = {}) {
@@ -435,7 +444,7 @@ function nowState() {
 module.exports = {
   init, configure, update, setExtra, nowState,
   discordStatus: () => discord.status, onDiscord: f => { discordListener = f; },
-  lastfm: { state: lfmState, similar: lfmSimilar, discover: lfmDiscover, user: lfmUser, artist: lfmArtist, connect: lfmConnect, disconnect: lfmDisconnect, setOn: lfmSetOn, onChange: f => { lfmListener = f; } },
+  lastfm: { state: lfmState, similar: lfmSimilar, artistsLike: lfmArtistsLike, tagArtists: lfmTagArtists, discover: lfmDiscover, user: lfmUser, artist: lfmArtist, connect: lfmConnect, disconnect: lfmDisconnect, setOn: lfmSetOn, onChange: f => { lfmListener = f; } },
   history: { read: readHistory, append: appendHistory, clear: clearHistory, skip: appendSkip, skips: readSkips, onAdd: f => { histListener = f; }, lastfmPage: lfmRecent, tags: a => lfmPublic('artist.getTopTags', { artist: a }).then(j => (j.toptags?.tag || []).slice(0, 8).map(t => ({ name: t.name, count: +t.count || 0 }))) },
   shutdown() { try { lfmTick(); commitPlay(held?.track || cur.track, held ? held.listened : lfm.listened, true); held = null; } catch {}
     try { if (discord.sock) { frame(1, { cmd: 'SET_ACTIVITY', args: { pid: process.pid }, nonce: crypto.randomUUID() }); discord.sock.end(); } } catch {} },

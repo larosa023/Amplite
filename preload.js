@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('amplite', {
   saveText: o => ipcRenderer.invoke('save-text', o),
   remote: action => ipcRenderer.invoke('remote', action),
   ollama: (action, args) => ipcRenderer.invoke('ollama', action, args),
+  mix: (action, args) => ipcRenderer.invoke('mix', action, args),
   lyrics: q => ipcRenderer.invoke('lyrics', q),
   plInfo: id => ipcRenderer.invoke('pl-info', id),
   artistListeners: id => ipcRenderer.invoke('artist-listeners', id),

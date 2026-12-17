@@ -110,6 +110,14 @@
   .quit { margin-left: auto; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
   .quit svg { width: 15px; height: 15px; }
   .quit:hover { background: #e5484d22; color: #ff6b6f; }
+  /* an update is downloaded: one press restarts Amplite on the new version */
+  .upd { display: none; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 8px; font-size: 12px; font-weight: 700;
+    background: var(--accent); color: var(--on-accent); white-space: nowrap; }
+  .upd svg { width: 14px; height: 14px; }
+  .upd:hover { filter: brightness(1.08); }
+  .has-upd .upd { display: flex; }
+  .has-upd .quit { margin-left: 0; }
+  .has-upd .k { margin-right: auto; }
 </style></head>
 <body>
 <div class="card" id="card">
@@ -159,6 +167,7 @@
 
   <div class="foot">
     <span class="k" id="ver">Amplite</span>
+    <button class="upd ln" data-act="update" id="upd" title="Close Amplite, install the update and open it again"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4.5h-4.5"/></svg>Restart to update</button>
     <button class="quit ln" data-act="quit" title="Quit Amplite"><svg viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>Quit</button>
   </div>
 </div>
@@ -217,6 +226,9 @@
     const dl = !!st?.desklyrics; $('dlTile').classList.toggle('on', dl);
     $('dlTile').title = st?.dlLocked ? 'Desktop lyrics are locked; click to unlock and move them' : dl ? 'Turn off desktop lyrics' : 'Show lyrics on your desktop';
     $('dlTile').dataset.act = st?.dlLocked ? 'dlunlock' : 'desklyrics'; $('dlLbl').textContent = st?.dlLocked ? 'Move lyrics' : 'Lyrics';
+    const upd = st?.update || ''; $('card').querySelector('.foot').classList.toggle('has-upd', !!upd);
+    if (upd) { $('ver').textContent = upd + ' is ready'; $('ver').title = 'You have ' + (st.version || 'an older version') + '. Restart to switch to ' + upd + '.'; return; }
+    $('ver').title = '';
     $('ver').textContent = st?.version ? 'Amplite ' + st.version + (st.theme?.look && st.theme.look !== 'stock' ? ' · ' + st.theme.look[0].toUpperCase() + st.theme.look.slice(1) + ' look' : '') : 'Amplite';
   }
   function setVolUi(v) { $('vol').value = v; $('vol').style.setProperty('--p', v + '%'); $('vn').textContent = v; $('vic').innerHTML = VOL[v <= 0 ? 0 : v < 50 ? 1 : 2]; if (v > 0) lastVol = v; }

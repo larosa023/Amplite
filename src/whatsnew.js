@@ -1,6 +1,11 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.31.0': [
+    ['Make a playlist no longer needs an AI model. Pick a few artists, type a vibe like “grungy shoegaze”, or both, and Amplite builds the playlist from their top songs and songs by similar artists, straight from Spotify. The Ollama way is still there as an option'],
+    ['More songs: open one of your playlists and press More songs to top it up, for example to 100, with songs in the same style. It never adds a song that’s already in it'],
+    ['When an update has downloaded, the tray card now shows Restart to update, so you can switch to the new version without hunting for Quit'],
+  ],
   '1.30.3': [
     ['Playlist covers: after you press Use as cover, Amplite checks that Spotify really changed it. Spotify keeps its own cover on some playlists (like ones its AI made) even though it accepts the picture, and Amplite now tells you when that happens instead of showing a cover that isn’t there'],
   ],

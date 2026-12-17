@@ -1145,7 +1145,7 @@ async function viewPlaylists(el, _arg, alive) {
   let tab = store.get('plsTab', 'all'); if (!kinds[tab] || (tab !== 'all' && !count(tab))) tab = 'all';
   const chip = (k, label) => count(k) || k === 'all' ? `<button class="${tab === k ? 'on' : ''}" data-plstab="${k}">${label} <em>${count(k)}</em></button>` : '';
   el.innerHTML = `<div class="pad lib pls"><header class="lib-head"><div><h1>Playlists</h1></div>
-      <div class="pls-acts"><button class="btn primary" data-pls="new">${svg('plus')} New playlist</button>${IS_APP ? `<button class="btn ctl" data-pls="ai">${svg('sparkle')} Make one with AI</button>` : ''}<button class="btn ctl" data-pls="health" title="Find songs that won’t play and duplicates">${svg('check')} Health check</button><button class="btn ctl" data-pls="blend" title="Spotify hides Blends and Daylists from apps. Paste a link to add one">${svg('plus')} Add a Blend</button></div></header>
+      <div class="pls-acts"><button class="btn primary" data-pls="new">${svg('plus')} New playlist</button>${IS_APP ? `<button class="btn ctl" data-pls="ai">${svg('sparkle')} Make a playlist</button>` : ''}<button class="btn ctl" data-pls="health" title="Find songs that won’t play and duplicates">${svg('check')} Health check</button><button class="btn ctl" data-pls="blend" title="Spotify hides Blends and Daylists from apps. Paste a link to add one">${svg('plus')} Add a Blend</button></div></header>
     <form class="pls-add" id="plsAdd" hidden><div><b>Add a Blend or Spotify mix</b><span class="muted">Spotify doesn’t share Blends, Daylists or made-for-you mixes with apps, so Amplite can’t see them on its own. In Spotify, open the playlist, choose Share › Copy link, and paste it here. Blends you play in Spotify or on your phone get added automatically.</span></div>
       <input id="plsAddIn" type="text" placeholder="https://open.spotify.com/playlist/…" autocomplete="off" spellcheck="false"><button class="btn primary" type="submit">Add</button></form>
     <div class="lib-ctl pls-ctl"><div class="seg st-range">${chip('all', 'All')}${chip('mine', 'Made by you')}${chip('followed', 'Followed')}${chip('collab', 'Collaborative')}${chip('made', 'Blends & Spotify mixes')}</div>
@@ -1618,7 +1618,8 @@ async function viewPlaylist(el, id, alive) {
     image: img(pl.images), kind: pl.public === false ? 'Private playlist' : 'Playlist', title: pl.name, tools: tracks.length > 0,
     pin: { type: 'playlist', id: pl.id, uri: pl.uri, name: pl.name, image: img(pl.images, 64) },
     desc: stripHtml(pl.description), meta: `${esc(pl.owner?.display_name || '')} · <span id="plCount">${total}</span> songs${tracks.length ? `, ${longDur(tracks.reduce((s, t) => s + t.duration, 0))}` : ''}${tracks.some(t => t.added) ? ` · updated ${ago(Math.max(...tracks.filter(t => t.added).map(t => Date.parse(t.added))))}` : ''}`,
-    extra: editable ? `<button class="pin-btn" data-add-songs title="Add songs to this playlist">${svg('plus')}<span>Add songs</span></button>` : '',
+    extra: editable ? `<button class="pin-btn" data-add-songs title="Add songs to this playlist">${svg('plus')}<span>Add songs</span></button>`
+      + (IS_APP ? `<button class="pin-btn" data-pl-more title="Add more songs like these: top songs from this playlist’s artists and similar ones">${svg('sparkle')}<span>More songs</span></button>` : '') : '',
     extra2: (canEdit(pl) && pl.owner?.id === S.me?.id ? `<button class="pin-btn icon-only" data-edit-pl title="Rename, change description or delete">${svg('edit')}</button>` : '')
       + (tracks.length ? `<button class="pin-btn icon-only" data-pl-tools title="Playlist tools">${svg('tools')}</button>` : ''),
   }) + (tracks.length > 4 ? `<div class="pad pl-summary" id="plSummary">${plMostly(tracks)}</div>` : '') + `<div class="pad">${tracks.length ? trackTable(tracks, { context: pl.uri, removable: editable })
@@ -2824,6 +2825,19 @@ async function openCoverMaker() {
   });
 }
 
+// ---- Make a playlist (no AI): from artists you pick and similar ones. Also tops up a playlist. See mixer.js ----
+async function openMixer(opts = {}) {
+  if (!IS_APP || !window.amplite.mix) return toast('This needs the desktop app.');
+  const m = await import('./mixer.js');
+  m.openMixer({ api, norm, esc, svg, fmt, img, toast, store, pool, rateLimited, recKey, sameArtist, tasteArtists, playUris, addToPlaylist, addTracksTo,
+    refreshPlaylists, navigate, needsEditPermission, editablePlaylists, pageAll, openAiDialog, S }, opts);
+}
+// "More songs" on a playlist you can edit: more in the same style, skipping what's already in it.
+function openTopUp() {
+  const pl = S.pl; if (!pl?.editable) return;
+  openMixer({ target: { id: pl.id, name: pl.name, tracks: S.lists[0]?.orig || [] } });
+}
+
 // ---- AI playlists: describe it, a local model (Ollama) picks songs, Amplite finds them on Spotify ----
 const AI = { busy: false, seq: 0, found: [], missing: [], name: '' };
 async function tasteArtists() {
@@ -2846,6 +2860,7 @@ async function openAiDialog() {
         <button class="btn primary" id="aiGo">${svg('sparkle')} Make it</button>
       </div>
       <div id="aiOut" class="ai-out"><p class="muted small-note">Runs on your own PC through Ollama — free and private. Songs are then looked up on Spotify.</p></div>
+      <p class="muted small-note mix-foot"><a href="#" data-ai-mixer>Make it from artists instead (no AI)</a></p>
     </div></div>`;
   document.body.append(m);
   const close = () => { AI.seq++; m.remove(); document.removeEventListener('keydown', onEsc, true); };
@@ -2853,6 +2868,7 @@ async function openAiDialog() {
   document.addEventListener('keydown', onEsc, true);
   m.addEventListener('click', e => {
     if (e.target === m || e.target.closest('[data-ai-close]')) return close();
+    if (e.target.closest('[data-ai-mixer]')) { e.preventDefault(); close(); openMixer(); return; }
     if (e.target.closest('#aiGo, #aiGo2')) return aiGenerate();
     if (e.target.closest('#aiSave')) return aiSave(close);
     if (e.target.closest('#aiPlay')) { const sel = aiSelected(); if (sel.length) { playUris(sel.map(t => t.uri), 0); close(); } return; }
@@ -2997,7 +3013,7 @@ async function deletePlaylist() {
 }
 function bindPlDialog() {
   $('#newPlBtn').onclick = e => { e.stopPropagation(); openPlDialog(null); };
-  const ai = $('#aiPlBtn'); if (ai) ai.onclick = e => { e.stopPropagation(); openAiDialog(); };
+  const ai = $('#aiPlBtn'); if (ai) ai.onclick = e => { e.stopPropagation(); openMixer(); };
   $('#plForm').onsubmit = e => { e.preventDefault(); savePlDialog(); };
   $('#plDelete').onclick = deletePlaylist;
   $('#plDialog').addEventListener('click', e => { if (e.target.id === 'plDialog' || e.target.closest('[data-close-pl]')) { S.pendingAdd = null; closePlDialog(); } });
@@ -3651,6 +3667,7 @@ function bindCtx() {
       ...(o.type === 'playlist' && plFromSidebar(o.id)?.own ? ['-',
         { icon: 'edit', label: 'Rename…', run: () => openPlDialog(plFromSidebar(o.id)) },
         { icon: 'edit', label: 'Change cover…', run: () => navigate('playlist', o.id).then(() => S.pl?.id === o.id && openCoverMaker()) },
+        ...(IS_APP ? [{ icon: 'sparkle', label: 'More songs like these…', run: () => navigate('playlist', o.id).then(() => S.pl?.id === o.id && openTopUp()) }] : []),
         { icon: 'x', label: 'Delete…', run: () => { openPlDialog(plFromSidebar(o.id)); $('#plDelete').click(); } }] : []),
     ]);
   });
@@ -4357,6 +4374,7 @@ function bind() {
     if (e.target.closest('[data-pin-toggle]')) { togglePin(S.heroPin); return; }
     if (e.target.closest('[data-hero-shuffle]')) { shufflePlay(); return; }
     if (e.target.closest('[data-add-songs]')) { openAddSongs(); return; }
+    if (e.target.closest('[data-pl-more]')) { openTopUp(); return; }
     if (e.target.closest('[data-recs-refresh]')) { const id = $('#recs')?.dataset.pl; if (id) loadRecs(id); return; }
     const rb = e.target.closest('[data-rec-add], [data-rec-play], [data-rec-queue]');
     if (rb) { recAction(rb); return; }

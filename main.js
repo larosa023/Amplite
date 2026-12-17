@@ -369,6 +369,33 @@ ipcMain.handle('remote', async (_e, action) => {
   return remoteInfo();
 });
 
+/* ---------------- playlist maker without AI (see mixer.js) ---------------- */
+const MIX = require('./mixer');
+const mixSimilarCache = new Map(); // artist name -> { at, list, source }
+ipcMain.handle('mix', async (_e, action, a = {}) => {
+  try {
+    if (action === 'similar') {
+      // Artists like this one: Last.fm when there's an API key, otherwise Deezer's public catalogue.
+      const name = String(a.name || '').slice(0, 200); if (!name) return { ok: false };
+      const k = MIX.key(name), c = mixSimilarCache.get(k);
+      if (c && Date.now() - c.at < 6 * 3600e3) return { ok: true, artists: c.list, source: c.source };
+      let list = [], source = '';
+      if (integrations.lastfm.state().key) { try { list = await integrations.lastfm.artistsLike(name, 30); source = 'lastfm'; } catch {} }
+      if (!list.length) { try { list = await MIX.deezerSimilar(net.fetch, name, 30); source = 'deezer'; } catch {} }
+      if (mixSimilarCache.size > 300) mixSimilarCache.clear();
+      mixSimilarCache.set(k, { at: Date.now(), list, source });
+      return { ok: true, artists: list, source };
+    }
+    if (action === 'top') return { ok: true, tracks: await MIX.topTracks(net.fetch, a.id) };
+    if (action === 'tag') {
+      // Artists for a genre or mood word (Last.fm only; Amplite also asks Spotify's genre search).
+      if (!integrations.lastfm.state().key) return { ok: true, artists: [] };
+      return { ok: true, artists: await integrations.lastfm.tagArtists(String(a.tag || '').slice(0, 80), 30).catch(() => []) };
+    }
+  } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  return { ok: false };
+});
+
 /* ---------------- AI playlists (Ollama, on this PC) ---------------- */
 const OLLAMA = 'http://127.0.0.1:11434';
 const AI = require('./ollama');
@@ -464,7 +491,7 @@ function togglePanel() {
   panelWin.show(); panelWin.focus();
   panelWin.webContents.send('panel-show');
 }
-ipcMain.handle('panel-now', () => ({ ...integrations.nowState(), desklyrics: !!lyricsWin, dlLocked: !!(lyricsWin && dl.locked), version: app.getVersion() }));
+ipcMain.handle('panel-now', () => ({ ...integrations.nowState(), desklyrics: !!lyricsWin, dlLocked: !!(lyricsWin && dl.locked), version: app.getVersion(), update: updateReady }));
 ipcMain.on('panel-act', (_e, a) => {
   const send = c => mainWin?.webContents.send('media', c);
   if (a === 'open') { hidePanel(); showMain(); }
@@ -474,6 +501,7 @@ ipcMain.on('panel-act', (_e, a) => {
   else if (a === 'settings') { hidePanel(); showMain(); send('settings'); }
   else if (a === 'hide') hidePanel();
   else if (a === 'quit') { quitting = true; app.quit(); }
+  else if (a === 'update') { hidePanel(); installUpdate(); }
 });
 ipcMain.on('panel-cmd', (_e, c) => { if (API_CMDS.test(String(c))) mainWin?.webContents.send('media', String(c)); });
 ipcMain.on('panel-open', () => { hidePanel(); showMain(); });
@@ -494,9 +522,13 @@ ipcMain.on('now-playing', (_e, n = {}) => {
   const changed = n.title !== now.title || n.artist !== now.artist || (n.paused !== false) !== now.paused;
   now = { title: n.title || '', artist: n.artist || '', paused: n.paused !== false };
   if (!changed) return; // position-only update (seek): nothing for the tray
-  if (!tray) return;
-  tray.setToolTip(now.title ? `${now.paused ? '⏸' : '▶'} ${now.title} — ${now.artist}`.slice(0, 120) : 'Amplite');
+  setTrayTip();
 });
+function setTrayTip() {
+  if (!tray) return;
+  const tip = now.title ? `${now.paused ? '⏸' : '▶'} ${now.title} — ${now.artist}`.slice(0, 100) : 'Amplite';
+  try { tray.setToolTip(updateReady ? `${tip}\nAmplite ${updateReady} is ready to install`.slice(0, 127) : tip); } catch {}
+}
 // Snap the mini amp to screen edges/corners when dropped within 24 px of them, and remember the spot.
 // Snap the mini amp to screen edges/corners when dropped within 24 px of them, and always keep it
 // entirely on ONE monitor (never hanging over onto the next screen). Remembers the spot.
@@ -600,8 +632,23 @@ app.on('before-quit', () => {
 });
 
 /* ---------------- auto-update (GitHub Releases) ---------------- */
-let autoUpdater = null;
-const sendUpdate = (state, extra = {}) => mainWin?.webContents.send('update', { state, ...extra });
+let autoUpdater = null, updateReady = '';
+// The main window shows update progress; the tray card and the tray tooltip show a waiting update,
+// because Amplite usually lives in the tray and would otherwise only install it on a full Quit.
+const sendUpdate = (state, extra = {}) => {
+  mainWin?.webContents.send('update', { state, ...extra });
+  if (state === 'ready' && extra.version) {
+    updateReady = String(extra.version);
+    if (panelWin && !panelWin.isDestroyed()) panelWin.webContents.send('panel-show');
+    setTrayTip();
+  }
+};
+function installUpdate() {
+  if (!autoUpdater || !updateReady) return;
+  quitting = true;
+  // Closes Amplite, runs the installer and opens Amplite again (same as the title-bar button).
+  setImmediate(() => autoUpdater.quitAndInstall(false, true));
+}
 function initUpdater() {
   if (!app.isPackaged) return; // only in the installed app
   try { ({ autoUpdater } = require('electron-updater')); } catch (e) { console.warn('Updater unavailable', e); return; }
@@ -681,7 +728,7 @@ ipcMain.on('update-check', () => {
   if (!autoUpdater) return sendUpdate('error', { message: app.isPackaged ? 'Updater unavailable' : 'Updates only work in the installed app' });
   autoUpdater.checkForUpdates().catch(e => sendUpdate('error', { message: String(e?.message || e).split('\n')[0] }));
 });
-ipcMain.on('update-install', () => { if (autoUpdater) setImmediate(() => autoUpdater.quitAndInstall(false, true)); });
+ipcMain.on('update-install', () => { if (autoUpdater) { quitting = true; setImmediate(() => autoUpdater.quitAndInstall(false, true)); } });
 
 // A taskbar pin made from a running window before Amplite set its app ID has no ID on it, so Windows
 // keeps showing Amplite as a second button next to it. Stamp our ID onto any shortcut that points at

@@ -893,6 +893,33 @@ kbd { white-space:nowrap; }
 .ai-d { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
 .ai-actions { display:flex; gap:8px; align-items:center; }
 .ai-actions .btn { display:inline-flex; align-items:center; gap:6px; } .ai-actions .ic { width:14px; height:14px; }
+/* Make a playlist (no AI): artist chips, search suggestions, vibe */
+.mix-field { position:relative; display:flex; align-items:flex-start; gap:10px; }
+.mix-lbl { width:52px; flex:none; padding-top:9px; font-size:13px; color:var(--muted); }
+.mix-artists { flex:1; min-height:38px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:5px 8px; border-radius:10px; border:1px solid var(--border); background:var(--elev); cursor:text; }
+.mix-artists:focus-within, .mix-vibe:focus { border-color:var(--accent); }
+.mix-artists #mixChips { display:contents; }
+.mix-artists input { flex:1; min-width:140px; border:0; background:none; color:var(--text); font:inherit; font-size:14px; outline:none; padding:3px 2px; }
+.mix-chip { display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 4px 0 4px; border-radius:13px; background:color-mix(in srgb, var(--accent) 16%, var(--panel)); font-size:13px; font-weight:600; }
+.mix-chip img { width:20px; height:20px; border-radius:50%; object-fit:cover; }
+.mix-chip:not(:has(img)) { padding-left:10px; }
+.mix-chip button { width:20px; height:20px; border-radius:50%; display:grid; place-items:center; color:var(--muted); }
+.mix-chip button:hover { background:var(--hover); color:var(--text); }
+.mix-chip .ic { width:11px; height:11px; }
+.mix-sug { position:absolute; left:62px; right:0; top:calc(100% + 4px); z-index:5; padding:4px; border-radius:10px; background:var(--panel); border:1px solid var(--border); box-shadow:0 12px 30px #0007; }
+.mix-sug-row { width:100%; display:flex; align-items:center; gap:10px; padding:5px 8px; border-radius:7px; text-align:left; font-size:13.5px; }
+.mix-sug-row.on, .mix-sug-row:hover { background:var(--hover); }
+.mix-sug-row img, .mix-sug-row .ph { width:30px; height:30px; border-radius:50%; object-fit:cover; background:var(--elev); display:grid; place-items:center; }
+.mix-quick { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding-left:62px; font-size:12px; }
+.mix-quick:empty { display:none; }
+.mix-q { display:inline-flex; align-items:center; gap:4px; height:24px; padding:0 9px 0 6px; border-radius:12px; border:1px solid var(--border); color:var(--muted); font-size:12px; }
+.mix-q:hover { color:var(--text); border-color:var(--accent); }
+.mix-q .ic { width:11px; height:11px; }
+.mix-vibe { flex:1; border-radius:10px; border:1px solid var(--border); background:var(--elev); color:var(--text); padding:9px 12px; font:inherit; font-size:14px; outline:none; }
+.mix-to { background:var(--elev); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 8px; font:inherit; font-size:13px; max-width:220px; }
+.mix-foot { margin:0; } .mix-foot a { color:var(--muted); } .mix-foot a:hover { color:var(--accent); }
+#mixDialog .ai-list { max-height:min(32vh, 380px); }
+
 
 /* ---- Library ---- */
 .lib { padding-top:76px; padding-bottom:40px; }

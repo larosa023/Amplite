@@ -1,7 +1,7 @@
 {
   "name": "amplite",
   "productName": "Amplite",
-  "version": "1.30.3",
+  "version": "1.31.0",
   "description": "A lightweight Spotify desktop player with themes and a mini amp.",
   "main": "main.js",
   "author": "larosa023",
@@ -31,6 +31,7 @@
       "build/thumb/*.png",
       "integrations.js",
       "ollama.js",
+      "mixer.js",
       "src/**/*",
       "build/icon.png",
       "!**/*.map",
