@@ -1,4 +1,5 @@
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
+import { startGlass, stopGlass } from './glass.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
 
@@ -27,7 +28,7 @@ const THEMES = [
   ['amoled', 'AMOLED Black'], ['amoled-red', 'AMOLED Red'], ['amoled-pink', 'AMOLED Pink'], ['catppuccin', 'Catppuccin'], ['tokyo', 'Tokyo Night'],
   ['rosepine', 'Rosé Pine'], ['gruvbox', 'Gruvbox'], ['solarized', 'Solarized'], ['monokai', 'Monokai'],
   ['forest', 'Forest'], ['sunset', 'Sunset'], ['snow', 'Snow (light)'],
-  ['glass', 'Liquid Glass'], ['synthwave', 'Neon Drive'],
+  ['synthwave', 'Neon Drive'],
 ];
 
 /* ---------------- helpers ---------------- */
@@ -3845,7 +3846,7 @@ function applyTheme(id, { save = true } = {}) {
 const lookPal = id => { const l = lookById(id), i = +store.get('lookPal:' + id, 0) || 0; return l.palettes?.[i] ? i : 0; };
 function lookVarsCss(l, i) {
   const p = l.palettes[i].v, v = deriveTheme({ bg: p.bg, panel: p.panel, text: p.text, accent: p.accent });
-  const extra = { a2: p.a2, a3: p.a3 || p.a2, a4: p.a4 || p.accent, ink: p.text, paper: p.bg };
+  const extra = { a2: p.a2, a3: p.a3 || p.a2, a4: p.a4 || p.accent, ink: p.text, paper: p.bg, ...(p.veil ? { veil: p.veil } : {}) };
   const fam = (f, fb) => f ? `${f}, ${fb}` : fb;
   return `html:root[data-look="${l.id}"]{${THEME_KEYS.filter(k => isHex(v[k])).map(k => `--${k}:${v[k]};`).join('')}${Object.entries(extra).map(([k, x]) => `--${k}:${x};`).join('')}`
     + `--font-ui:${fam(l.ui, '"Segoe UI", system-ui, sans-serif')};--lk-display:${fam(l.display, 'var(--font-ui)')};--lk-mono:${fam(l.mono, 'var(--font-mono)')};}`;
@@ -3867,12 +3868,15 @@ function applyLook(id, pal, { save = true } = {}) {
   const aw = S.ampWin?.document;
   if (aw) { const ar = aw.documentElement; if (l.id === 'stock') delete ar.dataset.look; else ar.dataset.look = l.id; let s2 = aw.getElementById('lookVars'); if (!s2) { s2 = aw.createElement('style'); s2.id = 'lookVars'; aw.head.append(s2); } s2.textContent = st.textContent; }
   if (save) store.set('look', l.id);
+  glassSync();
   S.vizGrad = null; S.extraKey = ''; setTimeout(sendExtra, 50);
   themeToShell();
   renderLooks();
   lookNp(true);
   if (S.cur?.name === 'home') lookHome(() => S.cur?.name === 'home');
 }
+// Liquid Glass bends what's behind it (glass.js); not in Lite mode.
+const glassSync = () => (S.lookId === 'glass' && !CFG.ui.lite ? startGlass() : stopGlass());
 function renderLooks() {
   const cur = S.lookId || 'stock', l = lookById(cur), pi = lookPal(cur);
   const looks = LOOKS.map(x => `<button class="look-opt${x.id === cur ? ' active' : ''}" data-look="${x.id}" title="${esc(x.blurb)}"><span class="look-prev look-prev-${x.id}" aria-hidden="true"><i></i><i></i><i></i></span><b>${esc(x.name)}</b></button>`).join('');
@@ -3931,35 +3935,37 @@ function lookCarousel() {
   paintCarousel(box, [prev[1] || null, prev[0] || null, cur, nx[0] || null, nx[1] || null], { svg });
 }
 // The blurred album-art glow behind Nocturne and Spotlight crossfades to the new cover.
-// Liquid Glass (and the Nocturne and Spotlight looks) show the cover as a soft wash behind the app. Rather than blurring a window-sized
+// The Liquid Glass, Nocturne, Spotlight and Halo looks show the cover as a soft wash behind the app. Rather than blurring a window-sized
 // copy of the cover live (lots of memory and a slow first paint), it uses a 12x12 blurred copy that the
 // GPU scales up: it reads the same and costs almost nothing.
-const glassOn = () => { const r = document.documentElement; return !r.classList.contains('lite') && (r.dataset.look ? ['nocturne', 'spotlight', 'halo'].includes(r.dataset.look) : r.dataset.theme === 'glass'); };
+const glassOn = () => { const r = document.documentElement; return !r.classList.contains('lite') && ['nocturne', 'spotlight', 'halo', 'glass'].includes(r.dataset.look); };
 const WASH = new Map();
-async function washOf(url) {
-  if (WASH.has(url)) return WASH.get(url);
+// Liquid Glass gets a slightly sharper copy (40x40) so the glass has shapes to bend; the others a 12x12 one.
+async function washOf(url, n = 12) {
+  const k = n + '|' + url;
+  if (WASH.has(k)) return WASH.get(k);
   let out = '';
   try {
     let src;
     if (window.amplite?.imageData) { const im = new Image(); im.src = await window.amplite.imageData(url); await im.decode(); src = im; }
     else src = await createImageBitmap(await (await fetch(url)).blob());
-    const c = document.createElement('canvas'); c.width = c.height = 12;
-    const x = c.getContext('2d'); x.filter = 'blur(1px) saturate(1.5)'; x.drawImage(src, -2, -2, 16, 16);
+    const c = document.createElement('canvas'); c.width = c.height = n;
+    const x = c.getContext('2d'); x.filter = `blur(${n / 12}px) saturate(1.5)`; x.drawImage(src, -n / 6, -n / 6, n * 4 / 3, n * 4 / 3);
     out = c.toDataURL('image/png');
   } catch {}
   if (WASH.size > 40) WASH.delete(WASH.keys().next().value);
-  WASH.set(url, out); return out;
+  WASH.set(k, out); return out;
 }
 function npBg(url) {
   let bg = $('#npBg');
   if (!bg) { bg = document.createElement('div'); bg.id = 'npBg'; bg.setAttribute('aria-hidden', 'true'); bg.innerHTML = '<i></i><i></i>'; $('#app').prepend(bg); }
-  const glass = !!url && glassOn(), key = (glass ? 'w:' : '') + (url || '');
+  const glass = !!url && glassOn(), wn = S.lookId === 'glass' ? 40 : 12, key = (glass ? 'w' + wn + ':' : '') + (url || '');
   const [a, b] = bg.children, on = a.classList.contains('on') ? a : b, off = on === a ? b : a;
   if ((on.dataset.u || '') === key) return;
   const swap = img => { if (bg.dataset.want !== key) return; off.dataset.u = key; off.classList.toggle('wash', img.startsWith('data:')); off.style.backgroundImage = img ? `url("${img.replace(/"/g, '%22')}")` : 'none'; off.classList.add('on'); on.classList.remove('on'); };
   bg.dataset.want = key;
   if (!url) return swap('');
-  if (glass) { const go = () => washOf(url).then(w => swap(w || url)); return void (WASH.has(url) || !('requestIdleCallback' in window) ? go() : requestIdleCallback(go, { timeout: 1200 })); }
+  if (glass) { const go = () => washOf(url, wn).then(w => swap(w || url)); return void (WASH.has(wn + '|' + url) || !('requestIdleCallback' in window) ? go() : requestIdleCallback(go, { timeout: 1200 })); }
   const im = new Image(); im.onload = im.onerror = () => swap(url); im.src = url;
 }
 // The two songs before this one: from this session, or else from your play history.
@@ -4009,6 +4015,7 @@ async function lookHome(alive) {
   $('#hLook').innerHTML = homeHero(S.lookId, { esc, svg, greet, first: S.me?.display_name?.split(' ')[0] || '', st: lookStats(items), albums, playlists: (S.playlists || []).filter(Boolean), me: S.me?.id,
     wall, day: S.lookId === 'rewind' ? dayInfo(items) : null });
   LK.qFor = ''; LK.qKey = ''; lookNp(true); lookTick();
+  if (S.lookId === 'glass') glassSync();
 }
 function lookAction(e) {
   const b = e.target.closest('[data-lk]'); if (!b) return;
@@ -4618,6 +4625,7 @@ function applyUI() {
   if (IS_APP) window.amplite.setPrefs({ closeToTray: CFG.ui.closeToTray, startup: CFG.ui.startup, hwAccel: CFG.ui.hwAccel, taskbar: CFG.ui.taskbar, discord: CFG.ui.discord, discordAppId: CFG.ui.discordAppId });
   $('#app').classList.toggle('side-min', !!CFG.ui.sideMin);
   document.documentElement.classList.toggle('lite', !!CFG.ui.lite);
+  if (S.lookId === 'glass') glassSync();
   npBg(S.now?.album?.image || '');
   const t = $('#sideToggle'); if (t) t.title = (CFG.ui.sideMin ? 'Expand' : 'Collapse') + ' sidebar (Ctrl+B)';
 }
@@ -5084,6 +5092,9 @@ async function boot() {
   $$('[data-i]').forEach(el => el.insertAdjacentHTML('afterbegin', svg(el.dataset.i)));
   $$('[data-logo]').forEach(el => { el.innerHTML = LOGO; });
   A.eq.innerHTML = eqHTML(); bindEq(A.eq);
+  // 1.32: the Cinema look and the Liquid Glass color theme made way for the Liquid Glass look.
+  if (store.get('look') === 'cinema') { store.set('look', 'glass'); store.del('lookPal:cinema'); }
+  if (store.get('theme') === 'glass') { store.set('theme', 'midnight'); S.themeId = 'midnight'; if (!store.get('look') || store.get('look') === 'stock') store.set('look', 'glass'); }
   renderThemes();
   applyLook(store.get('look', 'stock'), null, { save: false });
   bind();

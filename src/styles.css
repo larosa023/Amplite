@@ -1591,76 +1591,15 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 /* ============ Themes that change the whole feel (1.30) ============ */
 /* Colors stay plain hex (the tray, titlebar and Stream Deck read them); the extra character
    lives in rules scoped to the stock look, so the Looks keep their own designs. */
-[data-theme="glass"] {
-  --bg:#0c1020; --panel:#1b2138; --elev:#262e49; --hover:#323b5a; --border:#3b4566;
-  --text:#f5f8ff; --muted:#aab4cf; --accent:#8fd8ff; --on-accent:#06131d;
-  --amp-lcd:#0a0f1d; --amp-lcd-text:#c4eaff; --viz-lo:#8fd8ff; --viz-mid:#c7a6ff; --viz-hi:#ffb4e4;
-}
 [data-theme="synthwave"] {
   --bg:#0d0221; --panel:#14062f; --elev:#1e0a45; --hover:#2b1060; --border:#3c1773;
   --text:#fdf0ff; --muted:#b79bd9; --accent:#ff2fb4; --on-accent:#16001f;
   --amp-lcd:#07010f; --amp-lcd-text:#2de2e6; --viz-lo:#2de2e6; --viz-mid:#ff2fb4; --viz-hi:#ffd319;
 }
-[data-theme="glass"] .amp { --amp-frame-x:#2a3352; --amp-frame-hi-x:#4b5680; }
 [data-theme="synthwave"] .amp { --amp-frame-x:#1a0838; --amp-frame-hi-x:#3a1470; }
 
-/* ---- Liquid Glass: frosted panels floating over a soft wash of the album art ---- */
-/* The wash is already blurred, so the big panels only need to be see-through, not blurred again:
-   that keeps scrolling as cheap as the plain themes. Real backdrop blur is kept for small floating bits. */
-:root[data-theme="glass"]:not([data-look]) body {
-  background:radial-gradient(900px 640px at 8% -5%, #4263eb66, transparent 62%), radial-gradient(820px 620px at 105% 105%, #d6336c55, transparent 60%),
-    radial-gradient(700px 520px at 85% 0%, #12b88655, transparent 60%), radial-gradient(600px 500px at 30% 110%, #7048e855, transparent 60%), var(--bg);
-}
-:root[data-theme="glass"]:not([data-look]) #npBg { display:block; position:fixed !important; inset:0; z-index:0 !important; pointer-events:none; }
-:root[data-theme="glass"]:not([data-look]) #npBg i { filter:blur(80px) saturate(1.7); inset:-12%; }
-/* Normally the wash is a tiny pre-blurred copy of the cover (see npBg in app.js), so no live blur is needed. */
+/* The album-art wash (see npBg in app.js) is a tiny pre-blurred copy of the cover, so no live blur is needed. */
 #npBg i.wash { filter:none !important; inset:0 !important; }
-:root[data-theme="glass"]:not([data-look]) #npBg i.on { opacity:.62; }
-:root[data-theme="glass"]:not([data-look]) .app > *:not(#npBg) { position:relative; z-index:1; }
-:root[data-theme="glass"]:not([data-look]) .app { gap:10px; padding:10px; }
-:root[data-theme="glass"]:not([data-look]) :is(.sidebar, .main, .player) {
-  background:linear-gradient(155deg, #ffffff1c, #ffffff05 38%, #ffffff00 60%, #ffffff0a), color-mix(in srgb, var(--panel) 46%, transparent);
-  border:1px solid #ffffff1f; border-radius:24px;
-  box-shadow:inset 0 1px 0 #ffffff33, inset 0 -1px 0 #ffffff0d, inset 1px 0 0 #ffffff12, 0 18px 50px #00000059;
-}
-:root[data-theme="glass"]:not([data-look]) .player { padding:6px 14px; border-radius:28px; }
-:root[data-theme="glass"]:not([data-look]) :is(.home, .hero) { background:linear-gradient(180deg, #ffffff0f, transparent 260px); }
-:root[data-theme="glass"]:not([data-look]) :is(.card, .qtile) {
-  background:linear-gradient(160deg, #ffffff17, #ffffff06); border:1px solid #ffffff17;
-  box-shadow:inset 0 1px 0 #ffffff26; border-radius:18px; transition:background .2s, border-color .2s, transform .2s;
-}
-:root[data-theme="glass"]:not([data-look]) .qtile { border-radius:16px; }
-:root[data-theme="glass"]:not([data-look]) :is(.card, .qtile):hover { background:linear-gradient(160deg, #ffffff26, #ffffff0a); border-color:#ffffff30; }
-:root[data-theme="glass"]:not([data-look]) .card:hover { transform:translateY(-2px); }
-:root[data-theme="glass"]:not([data-look]) :is(.card img, .card .ph) { border-radius:13px; box-shadow:0 10px 26px #0006; }
-:root[data-theme="glass"]:not([data-look]) :is(.nav-item, .pl-item, .trow, .set-tabs button) { border-radius:14px; }
-:root[data-theme="glass"]:not([data-look]) :is(.nav-item.active, .pl-item.active, .set-tabs button.active) { background:#ffffff1a; box-shadow:inset 0 1px 0 #ffffff2b, inset 0 0 0 1px #ffffff0f; }
-:root[data-theme="glass"]:not([data-look]) :is(.trow:hover, .pl-item:hover) { background:#ffffff12; }
-:root[data-theme="glass"]:not([data-look]) :is(.round-btn, .user-chip) { background:#ffffff1a; border:1px solid #ffffff26; box-shadow:inset 0 1px 0 #ffffff33; backdrop-filter:blur(16px) saturate(1.7); }
-:root[data-theme="glass"]:not([data-look]) .search-wrap input { background:#ffffff12; border-color:#ffffff26; box-shadow:inset 0 1px 0 #ffffff1f; }
-:root[data-theme="glass"]:not([data-look]) :is(.popover, .drawer, .modal-card) {
-  background:linear-gradient(160deg, #ffffff1f, #ffffff08 45%), color-mix(in srgb, var(--elev) 62%, transparent);
-  border:1px solid #ffffff29; box-shadow:inset 0 1px 0 #ffffff40, 0 26px 70px #0009; backdrop-filter:blur(30px) saturate(1.8);
-}
-:root[data-theme="glass"]:not([data-look]) :is(.popover, .modal-card) { border-radius:22px; }
-:root[data-theme="glass"]:not([data-look]) .modal { background:color-mix(in srgb, #000 35%, transparent); }
-:root[data-theme="glass"]:not([data-look]) :is(.play-btn, .card-play) { background:linear-gradient(180deg, #ffffff, #dbe8ff); box-shadow:inset 0 -2px 4px #7f9cc94d, 0 6px 18px #8fd8ff40; color:#0c1020; }
-:root[data-theme="glass"]:not([data-look]) .theme-opt { border-radius:16px; }
-:root[data-theme="glass"]:not([data-look]) .amp-host { background:transparent; }
-:root[data-theme="glass"]:not([data-look]) .side-scroll .side-head { background:transparent; backdrop-filter:blur(18px) saturate(1.5); }
-.lite[data-theme="glass"] .side-scroll .side-head { backdrop-filter:none; background:color-mix(in srgb, var(--panel) 80%, transparent); }
-.lite[data-theme="glass"] #npBg { display:none !important; }
-.lite[data-theme="glass"] :is(.round-btn, .user-chip, .popover, .drawer, .modal-card) { backdrop-filter:none; }
-.lite[data-theme="glass"] :is(.popover, .drawer, .modal-card) { background:var(--elev); }
-/* Mini Amp in glass: a clear glossy slab instead of brushed metal. */
-[data-theme="glass"] .amp.skin-theme {
-  background:linear-gradient(165deg, #ffffff38, #ffffff0d 42%, #ffffff05 60%, #ffffff17), color-mix(in srgb, var(--panel) 72%, transparent);
-  border-color:#ffffff40; box-shadow:inset 0 1px 0 #ffffff73, inset 0 -1px 0 #ffffff1a, 0 24px 60px #000a; backdrop-filter:blur(22px) saturate(1.8);
-}
-[data-theme="glass"] .amp.skin-theme .amp-lcd { background:color-mix(in srgb, var(--a-lcd) 72%, transparent); border-color:#ffffff1f; box-shadow:inset 0 1px 10px #0008; }
-[data-theme="glass"] .amp.skin-theme .amp-controls button { background:linear-gradient(180deg, #ffffff2b, #ffffff0d); border-color:#ffffff2e; border-radius:7px; box-shadow:inset 0 1px 0 #ffffff4d; }
-[data-theme="glass"] .amp.skin-theme .amp-grip { background:linear-gradient(90deg, transparent, #ffffff40, transparent); height:1px; }
-.lite[data-theme="glass"] .amp { backdrop-filter:none; }
 
 /* ---- Neon Drive: an 80s night drive, neon pink and cyan over a glowing grid ---- */
 :root[data-theme="synthwave"]:not([data-look]) body { background:linear-gradient(180deg, #0d0221, #1c0545 70%, #2b0a52); }

@@ -1,6 +1,11 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.32.0': [
+    ['New look: Liquid Glass (palette button → Look). The whole app turns into thick, clear glass floating over a soft wash of the album you’re playing. The glass really bends what’s behind it: the album art warps and splits into color at the edges of the now-playing card, and songs and covers scrolling under the sidebar and the floating player bend as they pass. Four color sets: Clear, Frost (light), Aurora and Rose'],
+    ['The Cinema look and the old Liquid Glass theme have made way for it. If you used either one, Amplite switches you to the new look automatically'],
+    ['Light on purpose: nothing in the glass moves by itself, so it costs nothing while you just listen. Lite mode turns the see-through effects off and keeps the look'],
+  ],
   '1.31.1': [
     ['Blends, Spotify’s made-for-you mixes and other people’s playlists now show their songs. Spotify won’t list them to apps like Amplite, so Amplite reads them from Spotify’s public player instead, then fills in the album covers. Click any song to play from there'],
     ['Make a playlist: typing a vibe now also finds songs in other people’s playlists, which Spotify had stopped listing to Amplite'],

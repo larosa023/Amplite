@@ -23,8 +23,8 @@ export const LOOKS = [
     palettes: [P('Walnut', '#14100d', '#1e1814', '#f4ebe0', '#e8a65d', '#c7d6a0'), P('Cream', '#f1ebe1', '#faf6ef', '#2a2119', '#b4532a', '#3f6b5b'), P('Smoke', '#101113', '#1a1b1e', '#ececec', '#d8d8d8', '#e8a65d'), P('Oxblood', '#170a0b', '#221012', '#f7e9e6', '#ff8f73', '#f2c879')] },
   { id: 'halo', name: 'Halo', blurb: 'Clean and bright. Your song sits in a ring of light that fills as it plays.', fonts: 'Outfit:wght@300;400;500;600;700', ui: 'Outfit', display: 'Outfit',
     palettes: [P('Cloud', '#eef1f6', '#ffffff', '#151a24', '#5b6cff', '#ff7ab6'), P('Sand', '#f3efe8', '#fffdf9', '#221d16', '#e07a3f', '#3aa58f'), P('Mint', '#ebf4f0', '#ffffff', '#122019', '#14a37a', '#6f7dff'), P('Ink', '#0d0f14', '#161922', '#eef1f7', '#8ea2ff', '#ff8fc3')] },
-  { id: 'cinema', name: 'Cinema', blurb: 'Widescreen. Your song plays like a film, with the lyrics as subtitles.', fonts: 'Bebas+Neue&family=Inter:wght@400;500;600;700', ui: 'Inter', display: '"Bebas Neue"',
-    palettes: [P('Noir', '#050505', '#0e0e0e', '#f2f2f2', '#ffc247', '#e8e8e8'), P('Velvet', '#140405', '#1f080a', '#fbeee6', '#e8c06a', '#ff6b5e'), P('Teal & Orange', '#03090b', '#0a1417', '#eef6f6', '#ff9a4d', '#4fd1c5'), P('Silver', '#0c0c0d', '#171718', '#ffffff', '#ffffff', '#9a9a9a')] },
+  { id: 'glass', name: 'Liquid Glass', blurb: 'Clear glass that bends the album art and everything that scrolls under it.', fonts: 'Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600;700', ui: 'Inter', display: '"Inter Tight"',
+    palettes: [P('Clear', '#07090f', '#141824', '#f7f9ff', '#ffffff', '#9fdcff'), P('Frost', '#dfe5ef', '#f7f9fc', '#0d1220', '#1f6fff', '#ff4f9a', { veil: '62%' }), P('Aurora', '#050b0d', '#10191d', '#eefbf7', '#7dffc8', '#9fb6ff'), P('Rose', '#10080c', '#1c1117', '#fff3f7', '#ffa3c7', '#ffd38a')] },
 ];
 export const lookById = id => LOOKS.find(l => l.id === id) || LOOKS[0];
 export const fontsUrl = l => (l.fonts ? G + l.fonts : '');
@@ -276,12 +276,11 @@ export function homeHero(id, X) {
     ${lyr('lk-halo-lyr')}
     <div class="lk-halo-next"><span class="lk-kick">Up next</span><div data-np-q="covers" data-n="5"></div></div></section>`;
 
-  if (id === 'cinema') return `<section class="lk lk-cinema">
-    <div class="lk-screen"><div class="lk-cine-art"><img data-np="art" alt=""></div>
-      <div class="lk-cine-credits"><span class="lk-kick">Now showing</span><b class="lk-title" data-np="title"></b><span class="lk-artist" data-np="artist"></span></div>
-      ${lyr('lk-subs')}</div>
-    <div class="lk-cine-bar"><span data-np="cur">0:00</span><i class="lk-bar" data-np="bar"><i></i></i><span data-np="left">-0:00</span></div>
-    <div class="lk-cine-row">${ctl('', true)}<div class="lk-cine-next"><span class="lk-kick">Coming up next</span><div data-np-q="list" data-n="3"></div></div></div></section>`;
+  if (id === 'glass') return `<section class="lk lk-glass">
+    <div class="lk-gl-stage">${art('lk-gl-art')}
+      <div class="lk-gl-card">${npText('Now playing')}${lyr('lk-gl-lyr')}${prog()}
+        <div class="lk-ctl lk-gl-ctl">${btn('shuffle', 'shuffle', 'Shuffle', 'lk-tog', 'shuffle')}${btn('prev', 'prev', 'Previous')}${playBtn('big')}${btn('next', 'next', 'Next')}${btn('like', 'heart', 'Save to Liked Songs', 'lk-tog lk-like', 'like')}</div></div></div>
+    <div class="lk-gl-next lk-gl-pill"><span class="lk-kick">Up next</span><div data-np-q="covers" data-n="5"></div></div></section>`;
 
   return '';
 }
