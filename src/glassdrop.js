@@ -10,7 +10,7 @@ const SEL = [
   '.mix-chip button', '.mix-sug-row', '.fr-chip', '.theme-opt', '.look-opt', '.look-pal',
 ].join(',');
 
-let drop = null, hi = null, cur = null, rect = null, on = false, raf = 0, hidAt = 0, tgt = null, px = -1, py = -1, wired = false, force = false;
+let drop = null, hi = null, cur = null, rect = null, last = null, on = false, raf = 0, hidAt = 0, tgt = null, px = -1, py = -1, wired = false, force = false;
 
 function make() {
   drop = document.createElement('div');
@@ -23,20 +23,25 @@ function make() {
 
 const usable = el => el && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && el.offsetParent !== null;
 
+// how far apart two boxes are, center to center
+const gap = (a, b) => Math.hypot(a.left + a.width / 2 - b.left - b.width / 2, a.top + a.height / 2 - b.top - b.height / 2);
+
 function place(el) {
   const r = el.getBoundingClientRect();
   if (r.width < 4 || r.height < 4) return hide();
-  // Coming back after a pause, the drop forms in place; moving straight on, it flows from the last spot.
-  const snap = !cur && performance.now() - hidAt > 260;
+  // The drop only flows to a neighbor (the next button or row) while it's still showing, or just after it left.
+  // Anything farther, or after a pause, and it forms right where you are instead of flying across the window.
+  const from = cur ? rect : (performance.now() - hidAt < 140 ? last : null);
+  const snap = !from || gap(from, r) > Math.max(200, 2.4 * Math.max(r.height, from.height));
   if (snap) drop.classList.add('snap');
   const s = drop.style;
   s.width = r.width + 'px';
   s.height = r.height + 'px';
-  s.transform = `translate(${r.left}px, ${r.top}px)`;
+  s.translate = `${r.left}px ${r.top}px`;
   s.borderRadius = getComputedStyle(el).borderRadius || '12px';
   if (snap) { void drop.offsetWidth; drop.classList.remove('snap'); }
   drop.classList.add('on');
-  cur = el; rect = r;
+  cur = el; rect = r; last = r;
 }
 
 function hide() {
@@ -52,7 +57,7 @@ function tick() {
   if (!usable(el)) hide();
   else if (el !== cur || force) place(el);
   force = false;
-  if (rect) hi.style.transform = `translate(${px - rect.left}px, ${py - rect.top}px)`;
+  if (rect) hi.style.translate = `${px - rect.left}px ${py - rect.top}px`;
 }
 const kick = () => { if (!raf) raf = requestAnimationFrame(tick); };
 
@@ -65,7 +70,7 @@ function wire() {
   document.addEventListener('pointermove', onMove, { passive: true });
   document.addEventListener('pointerover', onMove, { passive: true });
   document.documentElement.addEventListener('pointerleave', () => { tgt = null; kick(); });
-  document.addEventListener('scroll', () => { if (cur) { hide(); hidAt = 0; } }, { capture: true, passive: true });
+  document.addEventListener('scroll', () => { if (cur) { hide(); hidAt = 0; } last = null; }, { capture: true, passive: true });
   document.addEventListener('scrollend', recheck, { capture: true, passive: true });
   document.addEventListener('pointerdown', () => cur && drop.classList.add('press'), { passive: true });
   const up = () => { drop?.classList.remove('press'); setTimeout(recheck, 60); };
