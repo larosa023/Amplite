@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('amplite', {
   mix: (action, args) => ipcRenderer.invoke('mix', action, args),
   lyrics: q => ipcRenderer.invoke('lyrics', q),
   plInfo: id => ipcRenderer.invoke('pl-info', id),
+  plTracks: id => ipcRenderer.invoke('pl-tracks', id),
   artistListeners: id => ipcRenderer.invoke('artist-listeners', id),
   engineRestart: opts => ipcRenderer.send('engine-restart', opts),
   engineStop: () => ipcRenderer.send('engine-stop'),

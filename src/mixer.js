@@ -91,10 +91,11 @@ async function vibeSongs(vibe, have, n) {
   catch { return []; }
   const count = new Map();
   await C.pool(pls.slice(0, 4), 2, async p => {
-    try {
-      const d = await C.api(`/playlists/${p.id}/items`, { bg: true, query: { limit: 50, offset: 0, market: 'from_token' } });
-      for (const it of d?.items || []) { const t = C.norm(it.item || it.track); if (!t || !t.playable || !/^spotify:track:/.test(t.uri) || have(t)) continue; const c = count.get(t.uri) || { t, n: 0 }; c.n++; count.set(t.uri, c); }
-    } catch {}
+    // Other people's playlists: Spotify won't list them to developer-mode apps, so fall back to its public playlist widget.
+    let list = [];
+    try { const d = await C.api(`/playlists/${p.id}/items`, { bg: true, query: { limit: 50, offset: 0, market: 'from_token' } }); list = (d?.items || []).map(it => C.norm(it.item || it.track)); }
+    catch (e) { if (e.status === 403 || e.status === 404) list = ((await C.hiddenTracks?.(p.id).catch(() => null))?.tracks || []).slice(0, 50).map(t => ({ ...t, artists: [...t.artists], album: { ...t.album } })); }
+    for (const t of list) { if (!t || !t.playable || !/^spotify:track:/.test(t.uri) || have(t)) continue; const c = count.get(t.uri) || { t, n: 0 }; c.n++; count.set(t.uri, c); }
   });
   const per = new Map(), out = [];
   for (const { t } of [...count.values()].map(c => ({ ...c, w: c.n + Math.random() })).sort((a, b) => b.w - a.w)) {

@@ -396,6 +396,18 @@ ipcMain.handle('mix', async (_e, action, a = {}) => {
   return { ok: false };
 });
 
+// Songs in a playlist Spotify won't list to Amplite (Blends, Spotify mixes, other people's
+// playlists), from Spotify's public playlist widget. Kept for 10 minutes.
+const hiddenPlCache = new Map();
+ipcMain.handle('pl-tracks', async (_e, id) => {
+  if (!/^[A-Za-z0-9]{22}$/.test(String(id || ''))) return { ok: false };
+  const c = hiddenPlCache.get(id); if (c && Date.now() - c.at < 10 * 60e3) return c.v;
+  let v = { ok: false };
+  try { const r = await MIX.playlistTracks(net.fetch, id); if (r?.tracks?.length) v = { ok: true, ...r }; } catch (e) { v = { ok: false, error: String(e?.message || e) }; }
+  if (v.ok) { hiddenPlCache.delete(id); hiddenPlCache.set(id, { at: Date.now(), v }); if (hiddenPlCache.size > 12) hiddenPlCache.delete(hiddenPlCache.keys().next().value); }
+  return v;
+});
+
 /* ---------------- AI playlists (Ollama, on this PC) ---------------- */
 const OLLAMA = 'http://127.0.0.1:11434';
 const AI = require('./ollama');

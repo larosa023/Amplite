@@ -846,10 +846,17 @@ async function upcoming() {
   try {
     if (/^spotify:(playlist|album):/.test(ctx)) {
       const [, kind, id] = ctx.split(':');
-      for (let off = 0; off < 1000; off += kind === 'album' ? 50 : 100) {
-        const r = await api(kind === 'album' ? `/albums/${id}/tracks` : `/playlists/${id}/items`, { query: { limit: kind === 'album' ? 50 : 100, offset: off } });
-        for (const it of r.items || []) { const u = (it.track || it.item || it)?.uri; if (u && /^spotify:(track|episode):/.test(u)) out.push(u); }
-        if (!r.next) break;
+      try {
+        for (let off = 0; off < 1000; off += kind === 'album' ? 50 : 100) {
+          const r = await api(kind === 'album' ? `/albums/${id}/tracks` : `/playlists/${id}/items`, { query: { limit: kind === 'album' ? 50 : 100, offset: off } });
+          for (const it of r.items || []) { const u = (it.track || it.item || it)?.uri; if (u && /^spotify:(track|episode):/.test(u)) out.push(u); }
+          if (!r.next) break;
+        }
+      } catch (e) {
+        // A playlist Spotify won't list to Amplite: use its public playlist widget's list.
+        const h = kind === 'playlist' && (e.status === 403 || e.status === 404) ? await hiddenTracks(id) : null;
+        if (!h) throw e;
+        out.push(...h.tracks.map(t => t.uri));
       }
       const i = out.indexOf(n.uri);
       if (i >= 0) return out.slice(i + 1);
@@ -1584,36 +1591,121 @@ async function viewLiked(el, _, alive) {
   initListTools();
 }
 
-// A Blend or Spotify mix: Spotify won't hand its songs to apps, but it plays fine.
-function viewMade(el, id) {
+// ---- playlists Spotify won't list to Amplite (Blends, Spotify mixes, other people's playlists) ----
+// Spotify only gives developer-mode apps the songs of playlists you own or collaborate on, but its
+// public playlist widget lists them for anyone. Amplite reads the songs from there, shows them
+// straight away, then fills in album names and covers in the background (remembered, so it's
+// only done once per song).
+const HID = new Map(); // playlist id -> { at, name, image, tracks }
+const TM = { m: null, t: 0 };
+const trackMeta = () => (TM.m ??= store.get('trackMeta', {}) || {});
+function trackMetaSave() {
+  const m = trackMeta(), k = Object.keys(m);
+  if (k.length > 3000) k.slice(0, k.length - 2500).forEach(x => delete m[x]);
+  clearTimeout(TM.t); TM.t = setTimeout(() => store.set('trackMeta', m), 1500);
+}
+function applyMeta(t, m) {
+  if (!m) return false;
+  t.album = { id: m[0] || undefined, name: m[1] || '', image: m[2] || '' };
+  if (Array.isArray(m[3]) && m[3].length) t.artists = m[3].map(([id, name]) => ({ id: id || undefined, name }));
+  t._hid = false; return true;
+}
+async function hiddenTracks(id) {
+  if (!IS_APP || !window.amplite?.plTracks || !/^[A-Za-z0-9]{22}$/.test(String(id || ''))) return null;
+  const c = HID.get(id); if (c && Date.now() - c.at < 10 * 60e3) return c;
+  const r = await window.amplite.plTracks(id).catch(() => null);
+  if (!r?.ok || !r.tracks?.length) return null;
+  const meta = trackMeta();
+  const tracks = r.tracks.map(t => {
+    const x = { uri: t.uri, id: t.id, name: t.title || 'Unknown', artists: (t.artists || []).map(name => ({ name })), album: { name: '', image: '' }, duration: t.duration || 0, playable: t.playable !== false, _hid: t.kind === 'track' };
+    applyMeta(x, meta[t.id]); return x;
+  });
+  const v = { at: Date.now(), name: r.name || '', image: r.image || '', tracks };
+  HID.set(id, v); if (HID.size > 8) HID.delete(HID.keys().next().value);
+  return v;
+}
+// Album, cover and artist links for songs that came from the widget. Asks Spotify for up to 50 at
+// a time; if that's not allowed for this app, one by one (3 at a time, at most 100 songs per visit).
+async function fillHidden(tracks) {
+  const L = S.lists.find(l => l.orig === tracks); if (!L) return;
+  const ids = [...new Set(tracks.filter(t => t._hid && t.id).map(t => t.id))].slice(0, 200);
+  if (!ids.length) return;
+  const meta = trackMeta(), here = () => S.lists[L.li] === L && $(`.tracks[data-list="${L.li}"]`)?.isConnected;
+  const put = list => {
+    const got = new Set();
+    for (const a of list) {
+      if (!a?.id) continue;
+      meta[a.id] = [a.album?.id || '', String(a.album?.name || '').slice(0, 200), img(a.album?.images, 64), (a.artists || []).slice(0, 10).map(x => [x.id || '', String(x.name || '').slice(0, 120)])];
+      got.add(a.id);
+    }
+    if (!got.size) return;
+    trackMetaSave();
+    tracks.forEach(t => { if (got.has(t.id)) applyMeta(t, meta[t.id]); });
+    const body = $(`.tracks[data-list="${L.li}"] .tbody`); if (!body) return;
+    for (const row of body.querySelectorAll('.trow')) {
+      const i = +row.dataset.idx, t = L.tracks[i];
+      if (!t || !got.has(t.id) || row.dataset.uri !== t.uri) continue;
+      const hidden = row.hidden; row.insertAdjacentHTML('afterend', trackRows([t], L, i)); const nr = row.nextElementSibling; row.remove(); if (nr) nr.hidden = hidden;
+    }
+    markPlaying();
+  };
+  let left = ids;
+  if (Date.now() - (store.get('tracksBatchOff', 0) || 0) > 7 * 864e5) {
+    for (let i = 0; i < ids.length && here(); i += 50) {
+      try { const d = await api('/tracks', { bg: true, query: { ids: ids.slice(i, i + 50).join(','), market: 'from_token' } }); put(d?.tracks || []); }
+      catch (e) { if ([400, 403, 404].includes(e.status)) store.set('tracksBatchOff', Date.now()); break; }
+    }
+    left = ids.filter(id => !meta[id]);
+  }
+  if (!left.length) return;
+  await pool(left.slice(0, 100), 3, async id => {
+    if (!here() || rateLimited()) return;
+    try { put([await api(`/tracks/${id}`, { bg: true })]); } catch {}
+  });
+}
+
+// A Blend or Spotify mix the Web API won't open at all: name and cover from Spotify's public info,
+// songs from its public playlist widget when it lists them.
+async function viewMade(el, id, alive = () => true) {
   const m = madeGet().find(x => x.id === id), pl = madeAsPl(m), blend = blendName(pl.name);
-  S.hero = { context: pl.uri }; S.pl = null;
-  el.innerHTML = hero({ image: m.image, kind: blend ? 'Blend' : 'Made by Spotify', title: pl.name,
+  const h = await hiddenTracks(id);
+  if (!alive()) return;
+  const tracks = h?.tracks || [];
+  S.hero = { context: pl.uri }; S.pl = tracks.length ? { id, uri: pl.uri, name: pl.name, editable: false, desc: '', public: true, own: false, hidden: true } : null;
+  el.innerHTML = hero({ image: m.image || h?.image, kind: blend ? 'Blend' : 'Made by Spotify', title: pl.name, tools: tracks.length > 0,
     pin: { type: 'playlist', id, uri: pl.uri, name: pl.name, image: m.image },
-    meta: blend ? 'Spotify Blend' : 'Spotify',
-    extra2: `<button class="pin-btn icon-only" data-made-rm title="Remove from Amplite">${svg('minus')}</button>` })
-    + `<div class="pad"><p class="note">Spotify doesn’t let apps see the songs in ${blend ? 'Blends' : 'its made-for-you playlists'}, so there’s no song list here. Press play and it plays like normal.</p></div>`;
+    meta: (blend ? 'Spotify Blend' : 'Spotify') + (tracks.length ? ` · ${tracks.length} songs, ${longDur(tracks.reduce((s, t) => s + t.duration, 0))}` : ''),
+    extra2: `<button class="pin-btn icon-only" data-made-rm title="Remove from Amplite">${svg('minus')}</button>`
+      + (tracks.length ? `<button class="pin-btn icon-only" data-pl-tools title="Playlist tools">${svg('tools')}</button>` : '') })
+    + `<div class="pad">${tracks.length ? trackTable(tracks, { context: pl.uri })
+      : `<p class="note">Spotify doesn’t let apps see the songs in ${blend ? 'Blends' : 'its made-for-you playlists'}, and its public player couldn’t list them right now either. Press play and it plays like normal.</p>`}</div>`;
   el.querySelector('[data-made-rm]')?.addEventListener('click', () => { removeMade(id); toast(`Removed “${pl.name}”`); navigate('playlists', ''); });
+  if (tracks.length) { initListTools(); fillHidden(tracks); }
 }
 async function viewPlaylist(el, id, alive) {
   let pl;
   try { pl = await api(`/playlists/${id}`); }
-  catch (e) { if ((e?.status === 404 || e?.status === 403) && isMade(id)) return viewMade(el, id); throw e; }
+  catch (e) { if ((e?.status === 404 || e?.status === 403) && isMade(id)) return viewMade(el, id, alive); throw e; }
   if (!alive()) return;
-  let tracks = [], note = '';
+  let tracks = [], note = '', hidden = false;
   try {
     const items = await pageAll(`/playlists/${id}/items`, { limit: 50 }, 2500);
     tracks = items.map(i => { const t = norm(i.item || i.track); if (t) t.added = i.added_at; return t; }).filter(Boolean);
   } catch (e) {
-    note = e.status === 403 || e.status === 404
-      ? 'Spotify only lets developer-mode apps list tracks for playlists you own or collaborate on. Hit play — it will still play.'
+    // Not yours: Spotify won't list it to Amplite, so read it from Spotify's public playlist widget.
+    const h = e.status === 403 || e.status === 404 ? await hiddenTracks(id) : null;
+    if (h) { tracks = h.tracks; hidden = true; }
+    else note = e.status === 403 || e.status === 404
+      ? 'Spotify only lets developer-mode apps list tracks for playlists you own or collaborate on, and its public player couldn’t list this one right now. Hit play — it will still play.'
       : esc(e.message);
   }
   if (!alive()) return;
   S.hero = { context: pl.uri };
-  const editable = canEdit(pl) && !note;
-  S.pl = { id: pl.id, uri: pl.uri, name: pl.name, editable, desc: stripHtml(pl.description || ''), public: !!pl.public, own: pl.owner?.id === S.me?.id };
-  const total = pl.items?.total ?? pl.tracks?.total ?? tracks.length;
+  const editable = canEdit(pl) && !note && !hidden;
+  S.pl = { id: pl.id, uri: pl.uri, name: pl.name, editable, desc: stripHtml(pl.description || ''), public: !!pl.public, own: pl.owner?.id === S.me?.id, hidden };
+  let total = pl.items?.total ?? pl.tracks?.total ?? tracks.length;
+  if (hidden && !(total > 0)) total = tracks.length;
+  if (hidden && total > tracks.length) note = `Showing the first ${tracks.length} of ${total} songs (that’s all Spotify’s public player lists). Press play and the whole playlist plays.`;
   el.innerHTML = hero({
     image: img(pl.images), kind: pl.public === false ? 'Private playlist' : 'Playlist', title: pl.name, tools: tracks.length > 0,
     pin: { type: 'playlist', id: pl.id, uri: pl.uri, name: pl.name, image: img(pl.images, 64) },
@@ -1630,6 +1722,7 @@ async function viewPlaylist(el, id, alive) {
     if (ha) { const w = document.createElement('div'); w.className = 'hero-art-wrap'; ha.replaceWith(w); w.append(ha); w.insertAdjacentHTML('beforeend', `<button class="cover-edit" data-cover-edit title="Change cover">${svg('edit')}<span>Change cover</span></button>`); }
   }
   initListTools();
+  if (hidden) fillHidden(tracks);
   if (tracks.length) initRecs(pl.id);
   if (tracks.length > 4) histItems().then(h => {
     const box = $('#plSummary'); if (!box || !alive() || !h.length) return;
@@ -2830,7 +2923,7 @@ async function openMixer(opts = {}) {
   if (!IS_APP || !window.amplite.mix) return toast('This needs the desktop app.');
   const m = await import('./mixer.js');
   m.openMixer({ api, norm, esc, svg, fmt, img, toast, store, pool, rateLimited, recKey, sameArtist, tasteArtists, playUris, addToPlaylist, addTracksTo,
-    refreshPlaylists, navigate, needsEditPermission, editablePlaylists, pageAll, openAiDialog, S }, opts);
+    refreshPlaylists, navigate, needsEditPermission, editablePlaylists, pageAll, openAiDialog, hiddenTracks, S }, opts);
 }
 // "More songs" on a playlist you can edit: more in the same style, skipping what's already in it.
 function openTopUp() {
@@ -3266,9 +3359,11 @@ async function contextTracks(ctx) {
   const parts = ctx.split(':'), kind = parts[1], id = parts[2];
   let out = null;
   if (kind === 'playlist') {
-    const items = await pageAll(`/playlists/${id}/items`, { limit: 50 }, 1000);
-    const known = S.playlists.find(p => p?.id === id);
-    out = { name: known?.name || (await api(`/playlists/${id}`).catch(() => null))?.name || 'Playlist', tracks: items.map(i => norm(i.item || i.track)).filter(Boolean) };
+    let tracks, h = null;
+    try { tracks = (await pageAll(`/playlists/${id}/items`, { limit: 50 }, 1000)).map(i => norm(i.item || i.track)).filter(Boolean); }
+    catch (e) { if (!(e.status === 403 || e.status === 404) || !(h = await hiddenTracks(id))) throw e; tracks = h.tracks; }
+    const known = S.playlists.find(p => p?.id === id) || madeGet().find(m => m.id === id);
+    out = { name: known?.name || h?.name || (await api(`/playlists/${id}`).catch(() => null))?.name || 'Playlist', tracks };
   } else if (kind === 'album') {
     const al = await api(`/albums/${id}`);
     let items = al.tracks?.items || [], nx = al.tracks?.next;

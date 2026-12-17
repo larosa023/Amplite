@@ -56,4 +56,45 @@ async function topTracks(fetch, artistId) {
   return parseEmbedTracks((await r.text()).slice(0, 3e6));
 }
 
-module.exports = { deezerSimilar, parseEmbedTracks, topTracks, key };
+// Songs in a playlist, from Spotify's public playlist widget (the embed page). Used for playlists
+// Spotify won't list to developer-mode apps: Blends, its made-for-you mixes and other people's
+// playlists. The widget gives each song's link, title, artists and length (no album or cover).
+const CDN = /^https:\/\/[\w.-]+\.(scdn\.co|spotifycdn\.com)\//;
+function splitArtists(s) {
+  s = String(s || '').trim(); if (!s) return [];
+  // The widget joins artists with a comma and a no-break space, so names like "Tyler, The Creator" stay whole.
+  const parts = s.includes(',\u00a0') ? s.split(/,\u00a0/) : s.split(/,\s+/);
+  return parts.map(x => x.replace(/\u00a0/g, ' ').trim().slice(0, 120)).filter(Boolean).slice(0, 10);
+}
+function parsePlaylistEmbed(html) {
+  const m = /<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html || '');
+  if (!m) return null;
+  let data; try { data = JSON.parse(m[1]); } catch { return null; }
+  let ent = null;
+  const isSong = t => /^spotify:(track|episode):[A-Za-z0-9]{22}$/.test(t?.uri || '');
+  const walk = (o, depth = 0) => {
+    if (ent || !o || typeof o !== 'object' || depth > 14) return;
+    if (Array.isArray(o.trackList) && o.trackList.some(isSong)) { ent = o; return; }
+    for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v, depth + 1);
+  };
+  walk(data);
+  if (!ent) return null;
+  const list = ent.trackList.filter(isSong).slice(0, 1000);
+  // Lengths are in milliseconds; if every one is tiny they came in seconds.
+  const secs = list.length && list.every(t => !(+t.duration > 3600));
+  const tracks = list.map(t => {
+    const [, kind, id] = t.uri.split(':'), d = +t.duration;
+    return { uri: t.uri, id, kind, title: String(t.title || '').slice(0, 300), artists: splitArtists(t.subtitle),
+      duration: Number.isFinite(d) && d > 0 ? Math.round(secs ? d * 1000 : d) : 0, explicit: !!t.isExplicit, playable: t.isPlayable !== false };
+  });
+  const pics = [...(ent.coverArt?.sources || []), ...(Array.isArray(ent.images) ? ent.images : [])].filter(x => CDN.test(x?.url || '')).sort((a, b) => (b.width || 0) - (a.width || 0));
+  return { name: String(ent.name || ent.title || '').slice(0, 200), image: pics[0]?.url || '', tracks };
+}
+async function playlistTracks(fetch, id) {
+  if (!/^[A-Za-z0-9]{22}$/.test(String(id || ''))) return null;
+  const r = await fetch('https://open.spotify.com/embed/playlist/' + id, { headers: UA, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) return null;
+  return parsePlaylistEmbed((await r.text()).slice(0, 8e6));
+}
+
+module.exports = { deezerSimilar, parseEmbedTracks, topTracks, parsePlaylistEmbed, playlistTracks, splitArtists, key };

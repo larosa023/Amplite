@@ -1,6 +1,10 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.31.1': [
+    ['Blends, Spotify’s made-for-you mixes and other people’s playlists now show their songs. Spotify won’t list them to apps like Amplite, so Amplite reads them from Spotify’s public player instead, then fills in the album covers. Click any song to play from there'],
+    ['Make a playlist: typing a vibe now also finds songs in other people’s playlists, which Spotify had stopped listing to Amplite'],
+  ],
   '1.31.0': [
     ['Make a playlist no longer needs an AI model. Pick a few artists, type a vibe like “grungy shoegaze”, or both, and Amplite builds the playlist from their top songs and songs by similar artists, straight from Spotify. The Ollama way is still there as an option'],
     ['More songs: open one of your playlists and press More songs to top it up, for example to 100, with songs in the same style. It never adds a song that’s already in it'],
