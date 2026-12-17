@@ -9,6 +9,9 @@ export const NOTES = {
     ['Search works more like Spotify’s: a Top result first (Spotify’s best match), then songs, artists, albums and playlists. The chips at the top show just one kind with many more results, and Show all jumps there'],
     ['Search finds more: when you type “song - artist” or “song by artist”, Amplite also searches it that way when the first search finds little'],
   ],
+  '1.32.3': [
+    ['Liquid Glass look: hovering is liquid glass now. Instead of a flat color, a drop of glass slides from button to button and row to row, stretching into each one’s shape, with a soft light inside that follows your cursor. It squeezes a little when you click. It’s one small piece of glass, so it stays smooth, and Lite mode keeps the plain hover'],
+  ],
   '1.32.2': [
     ['Liquid Glass look: Home’s album cover and the now-playing glass card sit side by side now, so they no longer overlap and the cover no longer shows a doubled copy inside the card'],
   ],
