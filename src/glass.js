@@ -1,24 +1,19 @@
-// Liquid Glass look: real refraction. Each glass surface gets an SVG displacement filter used as its
-// backdrop-filter, so whatever is behind it (the album art, the page scrolling underneath) bends at the
-// rounded edges the way a thick piece of glass does. The middle of the glass stays clear.
+// Liquid Glass look: real refraction on Home's now-playing card. The card lies over the edge of the
+// cover, and inside it sits a copy of that cover (looks.js puts it there) lined up exactly over the real
+// one. The copy goes through an SVG displacement filter, so at the card's rounded rim the cover bends
+// and splits into color the way it would under a thick piece of glass. The middle stays clear.
 //
-// Cost: one small map per glass size, made once and reused (a few ms, a few MB). The filter is only
-// redrawn when something behind that piece of glass changes (a scroll, a new cover), not every frame.
-// Lite mode and the popped-out Mini Amp don't use it.
+// Why a copy and not backdrop-filter: a backdrop filter is worked out again on every frame where
+// anything under it moves, which made scrolling choppy (1.32.0). A plain filter on the copy is drawn
+// once, then scrolls with the page for free. It's redrawn only when the cover or the card's size changes.
+// The other glass (sidebar, player, buttons) is drawn with light and gradients, plus a small blur where
+// the page scrolls underneath. Lite mode and the popped-out Mini Amp don't use any of this.
 
 const NS = 'http://www.w3.org/2000/svg';
-// Surfaces that bend what's behind them, and how: rim width (px), how far the rim pulls (px), blur.
-const SURFACES = [
-  ['.sidebar', { rim: 26, pull: 34, blur: 1.2 }],
-  ['.player', { rim: 30, pull: 36, blur: 1.2 }],
-  ['.lk-gl-card', { rim: 46, pull: 64, blur: .5, ca: true }],
-  ['.lk-gl-pill', { rim: 22, pull: 26, blur: .6 }],
-  ['.topbar .round-btn, .topbar .user-chip, .topbar .nav-btn', { rim: 14, pull: 14, blur: .8 }],
-  ['.drawer', { rim: 26, pull: 30, blur: 6 }],
-];
-const MAPS = new Map(); // size key -> filter id
-let defs = null, ro = null, on = false, n = 0, raf = 0;
-const seen = new Map(); // glass element -> its settings
+const RIM = 46, PULL = 64, BLUR = .5; // rim width and how far it pulls (px), and a touch of softness
+const MAPS = new Map(); // card size -> filter id
+let defs = null, ro = null, on = false, n = 0, t = 0;
+let card = null, art = null;
 
 function radius(el, w, h) {
   const r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
@@ -39,7 +34,7 @@ function mapUrl(w, h, r, rim) {
       if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy) || 1; dist = r - l; nx = qx / l; ny = qy / l; }
       else if (qx > qy) { dist = r - qx; nx = 1; ny = 0; } else { dist = r - qy; nx = 0; ny = 1; }
       if (dist < 0 || dist >= rim) continue;
-      const t = 1 - dist / rim, m = t * t * (3 - 2 * t) * .98; // smooth, strongest at the very edge
+      const k = 1 - dist / rim, m = k * k * (3 - 2 * k) * .98; // smooth, strongest at the very edge
       const sx = Math.sign(px + .5 - hw), sy = Math.sign(py + .5 - hh);
       const o = (py * w + px) * 4;
       d[o] = 128 - Math.round(nx * sx * m * 127);
@@ -53,50 +48,40 @@ function mapUrl(w, h, r, rim) {
   return c.toDataURL('image/png');
 }
 
-// The big Home card also splits the colors a touch at the rim (red bends most, blue least), like real glass.
+// The colors split a touch at the rim (red bends most, blue least), like real glass.
 const ONLY = { r: '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', g: '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0', b: '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0' };
 const split = s => ['r', 'g', 'b'].map((c, i) => `<feDisplacementMap in="b" in2="m" scale="${(s * (1 - i * .07)).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="d${c}"/>`
   + `<feColorMatrix in="d${c}" type="matrix" values="${ONLY[c]}" result="o${c}"/>`).join('')
   + `<feBlend in="or" in2="og" mode="screen" result="rg"/><feBlend in="rg" in2="ob" mode="screen"/>`;
 
-function filterFor(w, h, r, o) {
-  const key = `${w}x${h}r${Math.round(r)}m${o.rim}p${o.pull}b${o.blur}${o.ca ? 'c' : ''}`;
+function filterFor(w, h, r) {
+  const key = `${w}x${h}r${Math.round(r)}`;
   if (MAPS.has(key)) return MAPS.get(key);
   const id = 'lg' + (++n), f = document.createElementNS(NS, 'filter');
   f.id = id;
   for (const [k, v] of Object.entries({ x: 0, y: 0, width: w, height: h, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' })) f.setAttribute(k, v);
-  f.innerHTML = `<feImage href="${mapUrl(w, h, r, o.rim)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/>`
-    + `<feGaussianBlur in="SourceGraphic" stdDeviation="${o.blur}" result="b"/>`
-    + (o.ca ? split(o.pull * 2) : `<feDisplacementMap in="b" in2="m" scale="${o.pull * 2}" xChannelSelector="R" yChannelSelector="G"/>`);
+  f.innerHTML = `<feImage href="${mapUrl(w, h, r, RIM)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/>`
+    + `<feGaussianBlur in="SourceGraphic" stdDeviation="${BLUR}" result="b"/>` + split(PULL * 2);
   defs.append(f);
-  // Keep the number of maps small: drop the oldest once there are many sizes around (window resizes).
-  if (MAPS.size > 24) { const [k0, id0] = MAPS.entries().next().value; MAPS.delete(k0); defs.querySelector('#' + id0)?.remove(); }
+  // Keep few maps around: drop the oldest once the window has been many sizes.
+  if (MAPS.size > 12) { const [k0, id0] = MAPS.entries().next().value; MAPS.delete(k0); defs.querySelector('#' + id0)?.remove(); }
   MAPS.set(key, id);
   return id;
 }
 
-function fit(el) {
-  const o = seen.get(el); if (!o) return;
-  const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
+// Line the copy of the cover up over the real one and give the card's lens the filter for its size.
+function place() {
+  if (!on || !card?.isConnected || !art?.isConnected) return;
+  const lens = card.querySelector('.lk-gl-lens'), img = lens?.firstElementChild; if (!img) return;
+  const c = card.getBoundingClientRect(), a = art.getBoundingClientRect();
+  img.style.cssText = `left:${a.left - c.left}px;top:${a.top - c.top}px;width:${a.width}px;height:${a.height}px`;
+  const w = Math.round(card.offsetWidth), h = Math.round(card.offsetHeight);
   if (w < 8 || h < 8) return;
-  const id = filterFor(w, h, radius(el, w, h), o);
-  el.style.setProperty('--lg-f', `url(#${id})`);
+  lens.style.setProperty('--lg-f', `url(#${filterFor(w, h, radius(card, w, h))})`);
 }
 
-function scan() {
-  raf = 0;
-  if (!on) return;
-  for (const el of seen.keys()) if (!el.isConnected) { ro.unobserve(el); seen.delete(el); }
-  for (const [sel, o] of SURFACES) for (const el of document.querySelectorAll(sel)) {
-    if (seen.has(el)) continue;
-    seen.set(el, o); ro.observe(el); fit(el);
-  }
-}
-const later = () => { if (!raf) raf = requestAnimationFrame(scan); };
-
-// Call again after new glass appears (Home's glass card is redrawn each time you open Home).
+// Call again whenever Home is drawn (the card is new each time you open Home).
 export function startGlass() {
-  if (on) return later();
   on = true;
   if (!defs) {
     const svg = document.createElementNS(NS, 'svg');
@@ -104,16 +89,20 @@ export function startGlass() {
     svg.style.cssText = 'position:absolute;width:0;height:0;pointer-events:none';
     defs = document.createElementNS(NS, 'defs'); svg.append(defs); document.body.append(svg);
   }
-  let t = 0; const due = new Set();
-  ro = new ResizeObserver(es => { es.forEach(e => due.add(e.target)); clearTimeout(t); t = setTimeout(() => { due.forEach(fit); due.clear(); }, 120); });
-  later();
+  ro ||= new ResizeObserver(() => { clearTimeout(t); t = setTimeout(place, 120); });
+  requestAnimationFrame(() => {
+    const c = document.querySelector('.lk-gl-card'), a = document.querySelector('.lk-gl-art');
+    if (c === card && a === art) return place();
+    ro.disconnect(); card = c; art = a;
+    if (card && art) { ro.observe(card); ro.observe(art); place(); }
+  });
 }
 
 export function stopGlass() {
   if (!on) return;
   on = false;
-  ro?.disconnect(); ro = null;
-  for (const el of seen.keys()) el.style.removeProperty('--lg-f');
-  seen.clear();
+  ro?.disconnect(); ro = null; clearTimeout(t);
+  card?.querySelector('.lk-gl-lens')?.style.removeProperty('--lg-f');
+  card = art = null;
   MAPS.clear(); defs?.replaceChildren();
 }

@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.32.1': [
+    ['Liquid Glass look: smooth again. The glass was working out the bend of everything behind it on every frame, which made scrolling and the player choppy. Now the bend on Home’s now-playing card is drawn once and scrolls with the page, and the sidebar, player and buttons are lighter glass that no longer bend what’s under them'],
+  ],
   '1.32.0': [
     ['New look: Liquid Glass (palette button → Look). The whole app turns into thick, clear glass floating over a soft wash of the album you’re playing. The glass really bends what’s behind it: the album art warps and splits into color at the edges of the now-playing card, and songs and covers scrolling under the sidebar and the floating player bend as they pass. Four color sets: Clear, Frost (light), Aurora and Rose'],
     ['The Cinema look and the old Liquid Glass theme have made way for it. If you used either one, Amplite switches you to the new look automatically'],
