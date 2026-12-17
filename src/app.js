@@ -1,3 +1,4 @@
+import { glassDrop } from './glassdrop.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -3867,6 +3868,7 @@ function applyLook(id, pal, { save = true } = {}) {
   const aw = S.ampWin?.document;
   if (aw) { const ar = aw.documentElement; if (l.id === 'stock') delete ar.dataset.look; else ar.dataset.look = l.id; let s2 = aw.getElementById('lookVars'); if (!s2) { s2 = aw.createElement('style'); s2.id = 'lookVars'; aw.head.append(s2); } s2.textContent = st.textContent; }
   if (save) store.set('look', l.id);
+  glassDrop(l.id === 'glass' && !CFG.ui.lite);
   S.vizGrad = null; S.extraKey = ''; setTimeout(sendExtra, 50);
   themeToShell();
   renderLooks();
@@ -4620,6 +4622,7 @@ function applyUI() {
   if (IS_APP) window.amplite.setPrefs({ closeToTray: CFG.ui.closeToTray, startup: CFG.ui.startup, hwAccel: CFG.ui.hwAccel, taskbar: CFG.ui.taskbar, discord: CFG.ui.discord, discordAppId: CFG.ui.discordAppId });
   $('#app').classList.toggle('side-min', !!CFG.ui.sideMin);
   document.documentElement.classList.toggle('lite', !!CFG.ui.lite);
+  glassDrop(S.lookId === 'glass' && !CFG.ui.lite);
   npBg(S.now?.album?.image || '');
   const t = $('#sideToggle'); if (t) t.title = (CFG.ui.sideMin ? 'Expand' : 'Collapse') + ' sidebar (Ctrl+B)';
 }

@@ -598,6 +598,25 @@ html[data-look="glass"] :is(.card img, .card .ph){ border-radius:17px; box-shado
 html[data-look="glass"] .card.round :is(img, .ph){ border-radius:50%; }
 html[data-look="glass"] .range{ border-radius:999px; }
 
+/* hover: a drop of glass that flows from item to item (glassdrop.js) instead of a flat color change */
+#glDrop{ position:fixed; left:0; top:0; width:0; height:0; z-index:2147483000; pointer-events:none; overflow:hidden; opacity:0; scale:.86; border-radius:12px;
+  background:linear-gradient(180deg, #ffffff2a, #ffffff0a 42%, #ffffff00 68%, #ffffff14);
+  box-shadow:inset 0 0 0 1px #ffffff30, inset 1.5px 1.5px 1px -1px #ffffffe0, inset -1.5px -1.5px 1px -1px #ffffff70, 0 10px 24px -12px #0008;
+  backdrop-filter:brightness(1.1) saturate(1.45);
+  transition:transform .46s cubic-bezier(.22,1.32,.42,1), width .46s cubic-bezier(.22,1.32,.42,1), height .46s cubic-bezier(.22,1.32,.42,1), border-radius .3s, opacity .2s, scale .38s cubic-bezier(.3,1.7,.5,1);
+  will-change:transform; }
+#glDrop.on{ opacity:1; scale:1; }
+#glDrop.press{ scale:.95; transition-duration:.46s, .46s, .46s, .3s, .2s, .12s; }
+#glDrop.snap{ transition:opacity .2s, scale .38s cubic-bezier(.3,1.7,.5,1); }
+#glDrop i{ position:absolute; left:0; top:0; width:200px; height:200px; margin:-100px 0 0 -100px; border-radius:50%; background:radial-gradient(closest-side, #ffffff40, #ffffff12 55%, #ffffff00); }
+html:not(.gl-drop) #glDrop{ display:none; }
+@media (prefers-reduced-motion:reduce){ #glDrop{ transition:opacity .15s; } }
+/* the drop is the hover now, so the old flat hover colors and lifts step aside */
+html.gl-drop :is(.nav-item, .pl-item, .trow, .q-row, .menu-item, .set-tabs button, .side-toggle, .side-add, .as-row, .rec-row, .ai-row, .mix-sug-row, .st-rank li, .st-songs li, .st-albums li, .you-top li, .info-artist, .lk-qc):not(.active, .sel, .on):hover{ background:transparent; }
+html.gl-drop :is(.card, .qtile):hover{ background:linear-gradient(160deg, #ffffff1c, #ffffff07 45%, #ffffff10), color-mix(in srgb, var(--panel) 18%, transparent); }
+html.gl-drop :is(.card, .round-btn, .theme-opt, .look-opt):hover{ transform:none; }
+html.gl-drop .card:hover :is(.art img, .art .ph){ transform:none; }
+
 /* Home: the cover, sharp, with the glass card beside it (they never overlap) */
 .lk-glass{ display:flex; flex-direction:column; gap:22px; padding:6px 0 26px; }
 .lk-gl-stage{ display:grid; grid-template-columns:minmax(0, min(400px, 40%)) minmax(0,1fr); gap:clamp(22px, 3vw, 40px); align-items:center; min-height:min(420px, 52vh); }
