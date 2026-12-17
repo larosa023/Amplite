@@ -233,15 +233,37 @@ async function api(path, { method = 'GET', body, raw, query, fresh = false, bg =
     if (rateLimited()) { const e = new Error('Spotify asked Amplite to slow down'); e.status = 429; throw e; }
     await bgSlot();
   }
+  // The same GET asked for twice at once (hover prefetch, then the click) goes out once.
+  const share = cacheable(method, url) && !raw && !body;
+  if (share && API_FLIGHT.has(url)) return API_FLIGHT.get(url);
+  const go = apiFetch(url, path, { method, body, raw, query, fresh, bg }, retry);
+  if (share) { API_FLIGHT.set(url, go); go.finally(() => { if (API_FLIGHT.get(url) === go) API_FLIGHT.delete(url); }).catch(() => {}); }
+  return go;
+}
+const API_FLIGHT = new Map();
+async function apiFetch(url, path, { method, body, raw, query, fresh, bg }, retry) {
   const token = await getToken();
-  const r = await fetch(url, {
-    method,
-    headers: { Authorization: 'Bearer ' + token, ...(raw ? { 'Content-Type': raw.type } : body ? { 'Content-Type': 'application/json' } : {}) },
-    body: raw ? raw.data : body ? JSON.stringify(body) : undefined,
-  });
+  // A request Spotify never answers would leave a page loading forever: give up after a while,
+  // and try a read once more (a stalled connection usually works on the second try).
+  let r;
+  try {
+    r = await fetch(url, {
+      method,
+      headers: { Authorization: 'Bearer ' + token, ...(raw ? { 'Content-Type': raw.type } : body ? { 'Content-Type': 'application/json' } : {}) },
+      body: raw ? raw.data : body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(method === 'GET' ? 10000 : 45000),
+    });
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      noteApiError('timeout', url);
+      if (method === 'GET' && retry) return apiFetch(url, path, { method, body, raw, query, fresh, bg }, false);
+      const e = new Error('Spotify didn’t answer in time. Check your connection and try again.'); e.status = 0; e.timeout = true; throw e;
+    }
+    throw err;
+  }
   if (r.status === 401 && retry) {
     const t = store.get('token'); if (t) { t.expires_at = 0; store.set('token', t); }
-    return api(path, { method, body, raw, query }, false);
+    return apiFetch(url, path, { method, body, raw, query, fresh, bg }, false);
   }
   if (r.status === 429) {
     // Spotify's Retry-After often isn't readable from the app, so back off on our own too:
@@ -251,7 +273,7 @@ async function api(path, { method = 'GET', body, raw, query, fresh = false, bg =
     const wait = Math.min(Math.max(told, own), 86400);
     RL.until = Math.max(RL.until, Date.now() + wait * 1000);
     noteApiError(429, url);
-    if (retry && !bg && RL.strikes === 1) { await sleep(1500); return api(path, { method, body, raw, query, fresh }, false); }
+    if (retry && !bg && RL.strikes === 1) { await sleep(1500); return apiFetch(url, path, { method, body, raw, query, fresh, bg }, false); }
     if (RL.strikes >= 2 && Date.now() - RL.told > 10 * 60000) {
       RL.told = Date.now();
       toast(`Spotify is limiting Amplite for a few minutes. Song suggestions and stats lookups wait until then.`);
@@ -1255,9 +1277,16 @@ async function navigate(name, arg = '', push = true) {
   if (push) el.scrollTop = 0;
   S.lists = []; S.hero = null; S.pl = null; closeAddSongs(); SEL.li = null; SEL.idx.clear(); SEL.anchor = null;
   // Pages that load quickly (most, thanks to the cache) never flash a spinner; new pages fade in.
-  const spin = setTimeout(() => { if (alive()) el.innerHTML = '<div class="loading"><span></span><span></span><span></span></div>'; }, 120);
+  // A page that has already drawn something (and is only filling in the rest) is never covered by it.
+  const before = el.firstElementChild;
+  const spin = setTimeout(() => { if (alive() && el.firstElementChild === before) el.innerHTML = '<div class="loading"><span></span><span></span><span></span></div>'; }, 120);
   try { await VIEWS[name](el, arg, alive); }
-  catch (e) { if (alive()) el.innerHTML = `<div class="empty"><h2>Couldn't load that</h2><p>${esc(e.message)}</p></div>`; }
+  catch (e) {
+    if (alive()) {
+      el.innerHTML = `<div class="empty"><h2>Couldn't load that</h2><p>${esc(e.message)}</p><button class="pill-btn" data-nav-retry>Try again</button></div>`;
+      el.querySelector('[data-nav-retry]')?.addEventListener('click', () => { if (name === 'artist') ART.delete(arg); navigate(name, arg, false); });
+    }
+  }
   clearTimeout(spin);
   trimIfBig();
   if (alive()) {
@@ -2305,7 +2334,9 @@ function artistData(id) {
   return e;
 }
 // The rest of one kind of release (everything past the first page), 3 pages at a time.
-function loadAllReleases(id, G) {
+// Stops when you leave the artist's page (keep() turns false); the rest loads next time.
+const onArtist = id => () => S.cur?.name === 'artist' && S.cur?.arg === id;
+function loadAllReleases(id, G, keep = onArtist(id)) {
   if (G.full) return Promise.resolve(G);
   return (G.loading ??= (async () => {
     const want = Math.min(G.total, REL_MAX), offs = [];
@@ -2318,6 +2349,7 @@ function loadAllReleases(id, G) {
       }));
       pages.forEach(p => got.push(...(p?.items || []).filter(Boolean)));
       if (rateLimited()) { G.partial = true; break; }
+      if (!keep()) { G.items = dedupeReleases(got); G.loading = null; return G; } // left the page: not full yet
     }
     G.items = dedupeReleases(got); G.full = true; G.loading = null;
     return G;
@@ -2326,20 +2358,22 @@ function loadAllReleases(id, G) {
 // Every song from an artist's albums and singles, newest release first, each song once.
 // Albums come 20 at a time with their song lists (Spotify allows this again for personal apps);
 // if that's refused, one album at a time for the newest 60.
-async function artistAllSongs(id, D) {
+async function artistAllSongs(id, D, keep = onArtist(id)) {
   return (D.songs ??= (async () => {
     const gs = await D.groups;
-    const [al, si] = await Promise.all([loadAllReleases(id, gs[0]), loadAllReleases(id, gs[1])]);
+    const [al, si] = await Promise.all([loadAllReleases(id, gs[0], keep), loadAllReleases(id, gs[1], keep)]);
+    if (!al.full || !si.full) { const e = new Error('left'); e.left = true; throw e; }
     const rels = [...al.items, ...si.items].sort((a, b) => (b.release_date || '').localeCompare(a.release_date || '') || (a.album_type === 'album' ? -1 : 1)).slice(0, 400);
     const full = new Map();
     if (Date.now() - (store.get('albumsBatchOff', 0) || 0) > 7 * 864e5) {
       for (let i = 0; i < rels.length; i += 20) {
+        if (!keep()) { const e = new Error('left'); e.left = true; throw e; }
         try { const d = await api('/albums', { query: { ids: rels.slice(i, i + 20).map(a => a.id).join(','), market: 'from_token' } }); (d?.albums || []).forEach(a => a && full.set(a.id, a)); }
         catch (e) { if ([400, 403, 404].includes(e.status)) store.set('albumsBatchOff', Date.now()); break; }
       }
     }
     const left = rels.filter(a => !full.has(a.id)).slice(0, 60);
-    if (left.length) await pool(left, 3, async a => { if (rateLimited()) return; try { full.set(a.id, await api(`/albums/${a.id}`, { query: { market: 'from_token' } })); } catch {} });
+    if (left.length) await pool(left, 3, async a => { if (rateLimited() || !keep()) return; try { full.set(a.id, await api(`/albums/${a.id}`, { query: { market: 'from_token' } })); } catch {} });
     const out = [], seen = new Set();
     for (const r of rels) {
       const a = full.get(r.id); if (!a) continue;
@@ -2500,15 +2534,18 @@ async function viewArtist(el, id, alive) {
     drawDisc(firstTab);
     ds.querySelector('.seg')?.addEventListener('click', e => { const b = e.target.closest('[data-art-tab]'); if (!b) return; ds.querySelectorAll('[data-art-tab]').forEach(x => x.classList.toggle('on', x === b)); store.set('artTab', b.dataset.artTab); drawDisc(b.dataset.artTab); });
   });
-  // 4) biography and similar artists (Last.fm when there's a key; otherwise similar artists from Deezer)
-  const lf = IS_APP ? await window.amplite.lastfm('artist', { name: ar.name }).catch(() => null) : null;
-  if (!alive()) return;
-  renderArtistAbout(ar, lf?.ok ? lf.artist : null);
-  if (lf?.ok && lf.artist.similar?.length) renderSimilarArtists(lf.artist.similar, alive);
-  else if (IS_APP && window.amplite.mix) {
-    const r = await window.amplite.mix('similar', { name: ar.name }).catch(() => null);
-    if (alive() && r?.artists?.length) renderSimilarArtists(r.artists, alive);
-  }
+  // 4) biography and similar artists (Last.fm when there's a key; otherwise similar artists from Deezer).
+  // These fill in on their own; the page doesn't wait for them.
+  (async () => {
+    const lf = IS_APP ? await window.amplite.lastfm('artist', { name: ar.name }).catch(() => null) : null;
+    if (!alive()) return;
+    renderArtistAbout(ar, lf?.ok ? lf.artist : null);
+    if (lf?.ok && lf.artist.similar?.length) return renderSimilarArtists(lf.artist.similar, alive);
+    if (IS_APP && window.amplite.mix) {
+      const r = await window.amplite.mix('similar', { name: ar.name }).catch(() => null);
+      if (alive() && r?.artists?.length) await renderSimilarArtists(r.artists, alive);
+    }
+  })().catch(() => {});
 }
 function renderArtistYou(ar, h, popular) {
   const box = $('#artYou'); if (!box) return;
@@ -5190,7 +5227,7 @@ function initUpdates() {
 const PREFETCH = {
   playlist: id => [api(`/playlists/${id}`), api(`/playlists/${id}/items`, { query: { limit: 50, offset: 0 } })],
   album: id => [api(`/albums/${id}`)],
-  artist: id => [api(`/artists/${id}`), api(`/artists/${id}/albums`, { query: relQuery('album') }), api(`/artists/${id}/albums`, { query: relQuery('single') })],
+  artist: id => rateLimited() ? [] : [api(`/artists/${id}`), api(`/artists/${id}/albums`, { query: relQuery('album') }), api(`/artists/${id}/albums`, { query: relQuery('single') })],
   liked: () => [api('/me/tracks', { query: { limit: 50, offset: 0 } })],
 };
 function bindPrefetch() {

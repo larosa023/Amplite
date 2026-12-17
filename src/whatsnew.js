@@ -1,6 +1,10 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.33.1': [
+    ['Artist pages no longer get stuck on the loading dots. The page could draw and then be covered by the loading dots while “Fans also like” was still looking up similar artists. Now the page shows as soon as it’s ready and the rest fills in'],
+    ['If Spotify doesn’t answer, Amplite stops waiting after a few seconds, tries once more, then shows Try again instead of loading forever. Leaving an artist’s page also stops loading the rest of their releases in the background'],
+  ],
   '1.33.0': [
     ['Artist pages: Popular is now the artist’s real top 10, in the same order as Spotify’s app. Before, Amplite guessed it from a search, which could miss songs or show fewer than 10 when another artist had the same name. Show more keeps going through their songs'],
     ['Artist pages: the discography is complete. Albums, singles and the rest show their real totals, and a tab loads every release when you open it, not only the first 100'],
