@@ -278,7 +278,7 @@ export function homeHero(id, X) {
 
   if (id === 'glass') return `<section class="lk lk-glass">
     <div class="lk-gl-stage">${art('lk-gl-art')}
-      <div class="lk-gl-card"><div class="lk-gl-lens" aria-hidden="true"><img data-np="art" alt=""></div>${npText('Now playing')}${lyr('lk-gl-lyr')}${prog()}
+      <div class="lk-gl-card">${npText('Now playing')}${lyr('lk-gl-lyr')}${prog()}
         <div class="lk-ctl lk-gl-ctl">${btn('shuffle', 'shuffle', 'Shuffle', 'lk-tog', 'shuffle')}${btn('prev', 'prev', 'Previous')}${playBtn('big')}${btn('next', 'next', 'Next')}${btn('like', 'heart', 'Save to Liked Songs', 'lk-tog lk-like', 'like')}</div></div></div>
     <div class="lk-gl-next lk-gl-pill"><span class="lk-kick">Up next</span><div data-np-q="covers" data-n="5"></div></div></section>`;
 

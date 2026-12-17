@@ -1,6 +1,9 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.32.2': [
+    ['Liquid Glass look: Home’s album cover and the now-playing glass card sit side by side now, so they no longer overlap and the cover no longer shows a doubled copy inside the card'],
+  ],
   '1.32.1': [
     ['Liquid Glass look: smooth again. The glass was working out the bend of everything behind it on every frame, which made scrolling and the player choppy. Now the bend on Home’s now-playing card is drawn once and scrolls with the page, and the sidebar, player and buttons are lighter glass that no longer bend what’s under them'],
   ],

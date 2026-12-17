@@ -525,9 +525,8 @@ html[data-look="halo"] .amp.skin-theme .amp-lcd{ border-radius:14px; border:0; }
 html[data-look="halo"] .amp.skin-theme .amp-controls button{ border-radius:50%; background:color-mix(in srgb, var(--text) 6%, transparent); border-color:transparent; box-shadow:none; }
 
 /* ======================= LIQUID GLASS (1.32) =======================
-   Clear, thick glass over the album art. Home's now-playing card really bends the cover under its rim
-   (glass.js). Everything else is drawn glass (gradients and light), with a light blur only where the page
-   scrolls underneath (the floating player, the top buttons). No backdrop filter sits over the still
+   Clear, thick glass over the album art. The glass is drawn (gradients, rims and light), with a light blur
+   only where the page scrolls underneath (the floating player, the top buttons). No backdrop filter sits over the still
    wallpaper, where it would cost a lot and show nothing, so scrolling stays smooth. */
 .look-prev-glass{ background:radial-gradient(circle at 70% 40%, #ff4f9a, transparent 45%), radial-gradient(circle at 25% 70%, #1fb6ff, transparent 50%), #101426; }
 .look-prev-glass i{ background:#ffffff38; box-shadow:inset 0 1px 0 #fffc, inset 0 -1px 0 #fff6; border-radius:7px !important; backdrop-filter:blur(2px); }
@@ -599,21 +598,14 @@ html[data-look="glass"] :is(.card img, .card .ph){ border-radius:17px; box-shado
 html[data-look="glass"] .card.round :is(img, .ph){ border-radius:50%; }
 html[data-look="glass"] .range{ border-radius:999px; }
 
-/* Home: the cover, sharp, with a slab of glass laid over its edge so you can see the glass bend it */
+/* Home: the cover, sharp, with the glass card beside it (they never overlap) */
 .lk-glass{ display:flex; flex-direction:column; gap:22px; padding:6px 0 26px; }
-.lk-gl-stage{ position:relative; display:grid; grid-template-columns:minmax(0, min(400px, 42%)) minmax(0,1fr); align-items:center; min-height:min(420px, 52vh); }
-.lk-gl-art{ grid-column:1; grid-row:1; width:100%; border-radius:38px; box-shadow:0 40px 80px -30px #000c, 0 0 0 1px #ffffff1f; }
+.lk-gl-stage{ display:grid; grid-template-columns:minmax(0, min(400px, 40%)) minmax(0,1fr); gap:clamp(22px, 3vw, 40px); align-items:center; min-height:min(420px, 52vh); }
+.lk-gl-art{ width:100%; border-radius:38px; box-shadow:0 40px 80px -30px #000c, 0 0 0 1px #ffffff1f; }
 .lk-gl-art img{ width:100%; height:100%; object-fit:cover; }
-.lk-gl-card{ grid-column:1 / -1; grid-row:1; margin-left:calc(min(400px, 42%) - 150px); align-self:center; border-radius:40px; padding:28px 32px 24px 184px;
-  display:flex; flex-direction:column; gap:8px; min-width:0; isolation:isolate; }
-/* the card's glass is drawn on ::before so the bent copy of the cover (the lens) can sit under it */
-html[data-look="glass"] .lk-gl-card{ background:none; box-shadow:0 22px 50px -18px var(--gl-shadow), 0 2px 8px -2px #0003; }
-html[data-look="glass"] .lk-gl-card::before{ content:''; position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none;
-  background:linear-gradient(180deg, #ffffff17, #ffffff05 34%, #ffffff00 62%, #ffffff0d), var(--gl-tint);
-  box-shadow:inset 0 0 0 1px var(--gl-line), inset 1.5px 1.5px 1px -1px var(--gl-edge), inset -1.5px -1.5px 1px -1px var(--gl-edge2); }
-.lk-gl-lens{ position:absolute; inset:0; z-index:-2; border-radius:inherit; overflow:hidden; pointer-events:none; filter:var(--lg-f, none) saturate(1.6) brightness(1.06); }
-.lk-gl-lens img{ position:absolute; border-radius:38px; object-fit:cover; }
-.lk-gl-lens img[hidden], html:not([data-look="glass"]) .lk-gl-lens, .lite .lk-gl-lens{ display:none; }
+.lk-gl-card{ border-radius:40px; padding:30px 34px 26px; display:flex; flex-direction:column; gap:8px; min-width:0; }
+html[data-look="glass"] .lk-gl-card{ background:linear-gradient(180deg, #ffffff17, #ffffff05 34%, #ffffff00 62%, #ffffff0d), var(--gl-tint);
+  box-shadow:inset 0 0 0 1px var(--gl-line), inset 1.5px 1.5px 1px -1px var(--gl-edge), inset -1.5px -1.5px 1px -1px var(--gl-edge2), 0 22px 50px -18px var(--gl-shadow), 0 2px 8px -2px #0003; }
 .lk-gl-card .lk-kick{ color:color-mix(in srgb, var(--text) 70%, transparent); letter-spacing:.2em; }
 .lk-glass .lk-title{ font-size:clamp(32px, 3.9vw, 58px); font-weight:700; letter-spacing:-.04em; line-height:1.02; text-shadow:0 2px 18px #0004; }
 .lk-glass .lk-artist{ font-size:18px; color:color-mix(in srgb, var(--text) 74%, transparent); }
@@ -632,7 +624,7 @@ html[data-look="glass"] .lk-gl-card::before{ content:''; position:absolute; inse
 .lk-glass .lk-qc .lk-qa{ width:40px; flex:none; border-radius:50%; box-shadow:0 0 0 1px #ffffff40; }
 .lk-glass .lk-qc span:last-child{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:13px; font-weight:500; }
 .lk-glass .lk-qempty{ margin:0; font-size:13px; color:var(--muted); }
-@media (max-width:900px){ .lk-gl-stage{ grid-template-columns:1fr; } .lk-gl-art{ width:min(300px, 70%); } .lk-gl-card{ grid-row:2; margin:-70px 0 0; padding:26px 24px 22px; } }
+@media (max-width:900px){ .lk-gl-stage{ grid-template-columns:1fr; gap:22px; } .lk-gl-art{ width:min(300px, 70%); } .lk-gl-card{ padding:26px 24px 22px; } }
 
 /* Lite mode: no live glass at all, just tinted panels */
 .lite[data-look="glass"] #npBg{ display:none !important; }

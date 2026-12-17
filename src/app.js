@@ -1,5 +1,4 @@
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
-import { startGlass, stopGlass } from './glass.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
 
@@ -3868,15 +3867,12 @@ function applyLook(id, pal, { save = true } = {}) {
   const aw = S.ampWin?.document;
   if (aw) { const ar = aw.documentElement; if (l.id === 'stock') delete ar.dataset.look; else ar.dataset.look = l.id; let s2 = aw.getElementById('lookVars'); if (!s2) { s2 = aw.createElement('style'); s2.id = 'lookVars'; aw.head.append(s2); } s2.textContent = st.textContent; }
   if (save) store.set('look', l.id);
-  glassSync();
   S.vizGrad = null; S.extraKey = ''; setTimeout(sendExtra, 50);
   themeToShell();
   renderLooks();
   lookNp(true);
   if (S.cur?.name === 'home') lookHome(() => S.cur?.name === 'home');
 }
-// Liquid Glass bends what's behind it (glass.js); not in Lite mode.
-const glassSync = () => (S.lookId === 'glass' && !CFG.ui.lite ? startGlass() : stopGlass());
 function renderLooks() {
   const cur = S.lookId || 'stock', l = lookById(cur), pi = lookPal(cur);
   const looks = LOOKS.map(x => `<button class="look-opt${x.id === cur ? ' active' : ''}" data-look="${x.id}" title="${esc(x.blurb)}"><span class="look-prev look-prev-${x.id}" aria-hidden="true"><i></i><i></i><i></i></span><b>${esc(x.name)}</b></button>`).join('');
@@ -3940,7 +3936,7 @@ function lookCarousel() {
 // GPU scales up: it reads the same and costs almost nothing.
 const glassOn = () => { const r = document.documentElement; return !r.classList.contains('lite') && ['nocturne', 'spotlight', 'halo', 'glass'].includes(r.dataset.look); };
 const WASH = new Map();
-// Liquid Glass gets a slightly sharper copy (40x40) so the glass has shapes to bend; the others a 12x12 one.
+// Liquid Glass gets a slightly sharper copy (40x40) so more of the cover's colors show through the glass; the others a 12x12 one.
 async function washOf(url, n = 12) {
   const k = n + '|' + url;
   if (WASH.has(k)) return WASH.get(k);
@@ -4015,7 +4011,6 @@ async function lookHome(alive) {
   $('#hLook').innerHTML = homeHero(S.lookId, { esc, svg, greet, first: S.me?.display_name?.split(' ')[0] || '', st: lookStats(items), albums, playlists: (S.playlists || []).filter(Boolean), me: S.me?.id,
     wall, day: S.lookId === 'rewind' ? dayInfo(items) : null });
   LK.qFor = ''; LK.qKey = ''; lookNp(true); lookTick();
-  if (S.lookId === 'glass') glassSync();
 }
 function lookAction(e) {
   const b = e.target.closest('[data-lk]'); if (!b) return;
@@ -4625,7 +4620,6 @@ function applyUI() {
   if (IS_APP) window.amplite.setPrefs({ closeToTray: CFG.ui.closeToTray, startup: CFG.ui.startup, hwAccel: CFG.ui.hwAccel, taskbar: CFG.ui.taskbar, discord: CFG.ui.discord, discordAppId: CFG.ui.discordAppId });
   $('#app').classList.toggle('side-min', !!CFG.ui.sideMin);
   document.documentElement.classList.toggle('lite', !!CFG.ui.lite);
-  if (S.lookId === 'glass') glassSync();
   npBg(S.now?.album?.image || '');
   const t = $('#sideToggle'); if (t) t.title = (CFG.ui.sideMin ? 'Expand' : 'Collapse') + ' sidebar (Ctrl+B)';
 }
