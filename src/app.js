@@ -3104,24 +3104,25 @@ function exportPlaylist() {
   window.amplite.saveText({ name: (S.pl?.name || 'Playlist') + '.csv', text: '\ufeff' + rows.join('\r\n'), kind: 'csv' })
     .then(r => { if (r?.ok) toast('Exported'); });
 }
-function playlistTools(e) {
+function playlistTools(e, btn) {
   const L = S.lists[0], pl = S.pl; if (!L) return;
+  if (ctxOpenFor(btn)) return $('#ctxMenu').classList.add('hidden'); // a second click closes it
   const ed = !!pl?.editable, d = ed ? findDuplicates(L.orig) : { extra: 0 };
   const others = editablePlaylists().filter(p => p.id !== pl?.id);
   const items = [];
   if (ed) {
     items.push({ icon: 'x', label: d.extra ? `Remove ${d.extra} duplicate${d.extra === 1 ? '' : 's'}` : 'No duplicates', run: d.extra ? removeDuplicates : () => {} });
     items.push({ icon: 'check', label: L.tracks === L.orig ? 'Save sort order (pick a sort first)' : `Save this order (${SORTS[$('#listSort')?.value]?.[0] || 'sorted'})`, run: saveOrder });
-    items.push({ icon: 'listadd', label: 'Add songs from another playlist…', run: () => setTimeout(() => showCtx(e, [
+    items.push({ icon: 'listadd', label: 'Add songs from another playlist…', run: () => setTimeout(() => btn.isConnected && showCtx(e, [
       { icon: 'heart', label: 'Liked Songs', run: () => addFromPlaylist({ liked: true, name: 'Liked Songs' }) },
       ...(others.length ? ['-'] : []), ...others.slice(0, 40).map(p => ({ icon: 'music', label: p.name, run: () => addFromPlaylist(p) })),
-    ]), 0) });
+    ], btn), 0) });
     items.push('-');
   }
   if (ed) items.push({ icon: 'check', label: 'Check for songs that won’t play…', run: () => navigate('health', pl.id) });
   if (pl?.own && IS_APP) items.push({ icon: 'edit', label: 'Change cover…', run: openCoverMaker });
   if (IS_APP) items.push({ icon: 'share', label: 'Export as spreadsheet (CSV)…', run: exportPlaylist });
-  showCtx(e, items);
+  showCtx(e, items, btn);
 }
 
 // ---- What's new (after an update) ----
@@ -3969,15 +3970,26 @@ function bindDrawer() {
 }
 
 /* ---------------- right-click menu ---------------- */
-function showCtx(e, items) {
+// e: the click or right-click that opened the menu. anchor: a button the menu belongs to (the menu then opens
+// under it, which also works when the button was pressed from the keyboard).
+function showCtx(e, items, anchor = null) {
   const m = $('#ctxMenu');
   m.innerHTML = items.map((it, i) => it === '-' ? '<div class="ctx-sep"></div>' : `<button class="menu-item" data-ctx="${i}">${svg(it.icon)}<span>${esc(it.label)}</span></button>`).join('');
   m._items = items;
+  // The same click goes on to the window, where any click closes the menu; this one mustn't.
+  m._from = e; m._anchor = anchor;
   m.classList.remove('hidden');
   const r = m.getBoundingClientRect();
-  m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + 'px';
-  m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + 'px';
+  if (anchor) {
+    const a = anchor.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(a.right - r.width, innerWidth - r.width - 8)) + 'px';
+    m.style.top = (a.bottom + 6 + r.height <= innerHeight - 8 ? a.bottom + 6 : Math.max(8, a.top - r.height - 6)) + 'px';
+  } else {
+    m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + 'px';
+    m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + 'px';
+  }
 }
+const ctxOpenFor = el => !$('#ctxMenu').classList.contains('hidden') && $('#ctxMenu')._anchor === el;
 function bindCtx() {
   const m = $('#ctxMenu');
   m.addEventListener('click', e => { const b = e.target.closest('[data-ctx]'); if (!b) return; m.classList.add('hidden'); m._items[+b.dataset.ctx].run(); });
@@ -4031,7 +4043,8 @@ function bindCtx() {
         { icon: 'x', label: 'Delete…', run: () => { openPlDialog(plFromSidebar(o.id)); $('#plDelete').click(); } }] : []),
     ]);
   });
-  ['click', 'blur', 'resize'].forEach(ev => window.addEventListener(ev, () => m.classList.add('hidden')));
+  ['click', 'blur', 'resize'].forEach(ev => window.addEventListener(ev, x => { if (x !== m._from) m.classList.add('hidden'); }));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !m.classList.contains('hidden')) { e.stopPropagation(); m.classList.add('hidden'); } }, true);
   $('#view').addEventListener('scroll', () => m.classList.add('hidden'), { passive: true });
 }
 
@@ -4744,7 +4757,7 @@ function bind() {
     if (rb) { recAction(rb); return; }
     if (e.target.closest('[data-edit-pl]')) { openPlDialog(S.pl); return; }
     if (e.target.closest('[data-cover-edit]')) { openCoverMaker(); return; }
-    const pt = e.target.closest('[data-pl-tools]'); if (pt) { playlistTools(e); return; }
+    const pt = e.target.closest('[data-pl-tools]'); if (pt) { playlistTools(e, pt); return; }
     const rm = e.target.closest('[data-rm]');
     if (rm) { e.stopPropagation(); removeRow(rm.closest('.trow')); return; }
     const num = e.target.closest('.tnum');
