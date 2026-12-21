@@ -132,16 +132,17 @@ const setIcon = (el, n) => {
 const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--accent)"/><g fill="var(--on-accent)"><rect x="7.5" y="14" width="3.2" height="10" rx="1.6"/><rect x="14.4" y="8" width="3.2" height="16" rx="1.6"/><rect x="21.3" y="11" width="3.2" height="13" rx="1.6"/></g></svg>`;
 
 let toastT;
-// toast('Saved') or toast('Removed', { label: 'Undo', run: fn }) for a clickable action.
-function toast(msg, action) {
+// toast('Saved') or toast('Removed', { label: 'Undo', run: fn }) for a clickable action (or a list of them).
+function toast(msg, action, ms) {
   const t = $('#toast'); t.textContent = msg;
-  if (action) {
-    const b = document.createElement('button'); b.className = 'toast-btn'; b.textContent = action.label;
-    b.onclick = e => { e.stopPropagation(); t.classList.remove('show'); action.run(); };
+  const acts = action ? [].concat(action) : [];
+  for (const a of acts) {
+    const b = document.createElement('button'); b.className = 'toast-btn'; b.textContent = a.label;
+    b.onclick = e => { e.stopPropagation(); t.classList.remove('show'); a.run(); };
     t.append(b);
   }
-  t.classList.toggle('has-action', !!action); t.classList.add('show');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), action ? 7000 : 3600);
+  t.classList.toggle('has-action', acts.length > 0); t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms || (acts.length ? 7000 : 3600));
 }
 
 /* ---------------- auth (PKCE) ---------------- */
@@ -627,8 +628,12 @@ function renderEngine() {
 // Recent problems in the app itself (script errors, failed playback), for diagnostics.
 const ERRS = [];
 const noteErr = m => { ERRS.push(`${new Date().toLocaleTimeString()} ${String(m).slice(0, 300)}`); if (ERRS.length > 40) ERRS.shift(); };
-window.addEventListener('error', e => noteErr(`error: ${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`));
-window.addEventListener('unhandledrejection', e => noteErr(`unhandled: ${e.reason?.message || e.reason}`));
+// Script errors are also saved as a crash report on this PC (quietly; only real crashes pop up a notice).
+// Network hiccups and harmless browser noise are left out.
+const NOISE = /Failed to fetch|NetworkError|network error|Load failed|AbortError|aborted|ResizeObserver loop|timed? ?out|ERR_INTERNET|ERR_NETWORK|ERR_CONNECTION/i;
+const reportErr = (what, stack) => { if (IS_APP && !NOISE.test(what)) try { window.amplite.reportError(what, stack || ''); } catch {} };
+window.addEventListener('error', e => { const what = `${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`; noteErr('error: ' + what); reportErr(what, e.error?.stack); });
+window.addEventListener('unhandledrejection', e => { const what = String(e.reason?.message || e.reason); noteErr('unhandled: ' + what); reportErr('unhandled: ' + what, e.reason?.stack); });
 async function buildDiagnostics() {
   const lines = [];
   const add = (k, v) => lines.push(`${k}: ${v}`);
@@ -664,6 +669,25 @@ async function saveDiagnostics() {
   const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const r = await window.amplite.saveText({ name: `Amplite diagnostics ${stamp}.txt`, text, kind: 'txt' });
   if (r?.ok) toast('Saved. Send that file to whoever is helping you (no passwords or tokens are in it).');
+}
+// Crash reports: Amplite saves one by itself when something crashes (crash.js in the main process).
+// A crash shows a short notice with Open (shows the file) and Copy (puts it on the clipboard to paste for help).
+const CRASH_WHAT = { main: 'Amplite hit an error', window: 'A window crashed', engine: 'The audio engine stopped', helper: 'A background part of Amplite crashed' };
+function crashNotice(r, more = 0) {
+  toast(`${CRASH_WHAT[r.kind] || 'Something went wrong'} and Amplite saved a report${more ? ` (${more + 1} new)` : ''}. Nothing is sent anywhere.`, [
+    { label: 'Open', run: () => window.amplite.crash('open', r.file) },
+    { label: 'Copy', run: async () => toast(await window.amplite.crash('copy', r.file) ? 'Crash report copied. Paste it to whoever is helping you.' : 'Couldn’t find that report.') },
+  ], 15000);
+  window.amplite.crash('seen');
+}
+async function initCrashReports() {
+  if (!IS_APP || !window.amplite.crash) return;
+  window.amplite.onCrash(r => { if (r.kind !== 'page') crashNotice(r); });
+  // Reports saved while Amplite was going down (or before this window loaded) are shown once now.
+  try {
+    const list = ((await window.amplite.crash('unseen')) || []).filter(r => r.kind !== 'page');
+    if (list.length) setTimeout(() => crashNotice(list[0], list.length - 1), 2500); else window.amplite.crash('seen');
+  } catch {}
 }
 const audioOpts = () => ({ volume: S.volume * 100, bitrate: CFG.audio.bitrate, normalise: CFG.audio.normalise });
 let audioT;
@@ -5097,6 +5121,7 @@ function settingsHTML() {
           <div class="set-row"><div class="lbl">Status</div><span class="muted" id="discordState">Off</span></div>`),
     about: `<div class="about-logo"><span class="logo" data-logo></span><div><b>Amplite</b><span class="muted" id="aboutVer"></span></div></div>`
       + grp('Help', `<div class="set-row"><div class="lbl">Something not working?<small>Saves a file with what’s going on (versions, devices, recent errors, engine log) to send for help. No passwords or tokens.</small></div><button class="btn ctl" id="aboutDiag">Save diagnostics…</button></div>
+        ${IS_APP ? `<div class="set-row"><div class="lbl">Crash reports<small>Saved on this PC by themselves when something breaks. Nothing is sent anywhere, and no passwords or tokens are in them.</small></div><span class="row-btns"><button class="btn ctl" id="crashCopy">Copy latest</button><button class="btn ctl" id="crashOpen">Open folder</button></span></div>` : ''}
         <div class="set-row"><div class="lbl">What’s new<small>The changes in recent updates</small></div><button class="btn ctl" id="aboutNew">Show</button></div>`)
       + grp('Spotify app', `<div class="set-row"><div class="lbl">${ownClientId() ? `Your own app (…${esc(clientId().slice(-6))})` : 'Built-in app'}<small>The Spotify developer app Amplite signs in through. Use your own so you don’t need to be on anyone else’s user list.</small></div><button class="btn ctl" id="cidChange">Change</button></div>`)
       + (IS_APP ? grp('Updates', `<div class="set-row"><div class="lbl">Check for updates<small>Amplite also checks automatically</small></div><button class="btn ctl" id="aboutUpd">Check now</button></div>`) : '')
@@ -5276,6 +5301,8 @@ function bindSettings(root) {
     if (e.target.closest('#engDiag')) { copyDiagnostics(); return; }
     if (e.target.closest('#engDiagSave')) { saveDiagnostics(); return; }
     if (e.target.closest('#aboutDiag')) { saveDiagnostics(); return; }
+    if (e.target.closest('#crashOpen')) { window.amplite.crash('open'); return; }
+    if (e.target.closest('#crashCopy')) { window.amplite.crash('copy').then(ok => toast(ok ? 'Latest crash report copied.' : 'No crash reports yet.')); return; }
     if (e.target.closest('#aboutNew')) { closeSettings(); whatsNew(true); return; }
     if (e.target.closest('#lfmConnect')) { lastfmConnect(); return; }
     if (e.target.closest('#remoteReset')) { window.amplite.remote('reset').then(renderRemote); return; }
@@ -5465,6 +5492,7 @@ async function boot() {
     $('[data-amp="close"]').title = 'Back to full player';
     $('.amp-hint').textContent = '';
     initUpdates();
+    initCrashReports();
   }
   $$('[data-i]').forEach(el => el.insertAdjacentHTML('afterbegin', svg(el.dataset.i)));
   $$('[data-logo]').forEach(el => { el.innerHTML = LOGO; });

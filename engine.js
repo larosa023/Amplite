@@ -150,11 +150,16 @@ class Engine {
     p.stdout.on('data', feed);
     p.stderr.on('data', feed);
     p.on('error', e => { if (this.proc !== p) return; this.proc = null; this.log('spawn error: ' + e.message); this.set('error', e.message); });
-    p.on('exit', code => {
+    p.on('exit', (code, signal) => {
       this.log(`--- exit code ${code}`);
       if (this.proc !== p) return; // an old engine finishing after a restart: ignore it
       this.proc = null;
       if (this.quitting || !this.wanted) return;
+      // It stopped by itself: save a crash report, unless it's a problem the app already shows
+      // (login refused, not Premium), which ends the engine on purpose.
+      if (code !== 0 && !(this.state === 'error' || this.state === 'auth')) {
+        try { require('./crash').save('engine', `stopped by itself (exit code ${code}${signal ? ', ' + signal : ''})`); } catch {}
+      }
       // Bad cached login: clear it so the next start asks again.
       if (code && this.state === 'error' && /credentials/i.test(this.detail)) {
         try { fs.rmSync(path.join(this.cacheDir, 'credentials.json'), { force: true }); } catch {}
