@@ -117,7 +117,7 @@ const ICONS = {
   disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', playlists: '<path d="M3 6h13M3 11h13M3 16h8"/><path d="M20 6v10.5"/><circle cx="17.5" cy="16.5" r="2.5"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', library: '<path d="M4 4v16M9 4v16"/><path d="m14 4.5 5 15"/>', sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>', phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>', tools: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>', share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>', edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', minus: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
-  check: '<path d="m5 12.5 4.5 4.5L19 7"/>', listadd: '<path d="M3 6h12M3 12h12M3 18h7M18 13v8M14 17h8"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7"/>', folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', folderadd: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/>', listadd: '<path d="M3 6h12M3 12h12M3 18h7M18 13v8M14 17h8"/>',
 };
 const svg = n => {
   const v = ICONS[n];
@@ -1270,6 +1270,7 @@ async function navigate(name, arg = '', push = true) {
   S.cur = { name, arg };
   $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === name));
   $$('.pl-item').forEach(b => b.classList.toggle('active', name === 'playlist' && b.dataset.id === arg));
+  markFolderActive();
   $('#searchWrap').classList.toggle('hidden', name !== 'search');
   $('#backBtn').disabled = !S.back.length;
   $('#fwdBtn').disabled = !S.fwd.length;
@@ -2664,10 +2665,98 @@ async function loadPlaylists(fresh = false) {
     if (!S.playlists?.length) { $('#playlists').innerHTML = '<p class="muted" style="padding:0 12px;font-size:13px">Couldn’t load your playlists. Retrying…</p>'; return; }
   }
   watchSideHead();
-  $('#playlists').innerHTML = S.playlists.filter(Boolean).map(p => `<button class="pl-item" draggable="true" data-open="playlist:${esc(p.id)}" data-id="${esc(p.id)}" title="${esc(p.name)}" ${pinAttr({ type: 'playlist', id: p.id, uri: p.uri, name: p.name, image: img(p.images, 64) })}>
+  renderSidePlaylists();
+}
+
+/* ---------------- playlist folders (kept on this PC) ---------------- */
+// Spotify's Web API doesn't share its own playlist folders, so Amplite keeps its own: { id, name, open, ids }.
+const getFolders = () => (store.get('plFolders', []) || []).filter(f => f?.id && Array.isArray(f.ids));
+function saveFolders(fs) { store.set('plFolders', fs); renderSidePlaylists(); }
+const folderOf = id => getFolders().find(f => f.ids.includes(id));
+const plRow = p => `<button class="pl-item" draggable="true" data-open="playlist:${esc(p.id)}" data-id="${esc(p.id)}" title="${esc(p.name)}" ${pinAttr({ type: 'playlist', id: p.id, uri: p.uri, name: p.name, image: img(p.images, 64) })}>
     ${img(p.images, 64) ? `<img src="${esc(img(p.images, 64))}" alt="" loading="lazy">` : `<div class="ph">${svg('music')}</div>`}
-    <div class="pl-meta"><div class="pl-name">${esc(p.name)}</div><div class="pl-sub">Playlist · ${esc(p.owner?.display_name || '')}</div></div></button>`).join('')
+    <div class="pl-meta"><div class="pl-name">${esc(p.name)}</div><div class="pl-sub">Playlist · ${esc(p.owner?.display_name || '')}</div></div></button>`;
+function renderSidePlaylists() {
+  const box = $('#playlists'); if (!box || !S.playlists) return;
+  const lists = S.playlists.filter(Boolean), byId = new Map(lists.map(p => [p.id, p])), inFolder = new Set();
+  const folders = getFolders().map(f => {
+    const kids = f.ids.map(id => byId.get(id)).filter(Boolean); kids.forEach(p => inFolder.add(p.id));
+    return `<div class="pl-folder ${f.open ? '' : 'closed'}" data-folder="${esc(f.id)}">
+    <div class="pl-item folder-row" role="button" tabindex="0" data-folder-toggle="${esc(f.id)}" title="${esc(f.name)}${f.open ? '' : ` (${kids.length})`}">
+      <div class="ph folder-ph">${svg('folder')}</div>
+      <div class="pl-meta"><div class="pl-name">${esc(f.name)}</div><div class="pl-sub">${kids.length === 1 ? '1 playlist' : `${kids.length} playlists`}</div></div>
+      <span class="folder-chev">${svg('right')}</span></div>
+    <div class="folder-kids">${kids.map(plRow).join('') || '<p class="muted folder-empty">Drag playlists here, or right-click one → Move to folder.</p>'}</div></div>`;
+  }).join('');
+  box.innerHTML = (folders + lists.filter(p => !inFolder.has(p.id)).map(plRow).join(''))
     || '<p class="muted" style="padding:0 12px;font-size:13px">No playlists yet.</p>';
+  if (S.cur?.name === 'playlist') $$('#playlists .pl-item[data-id]').forEach(b => b.classList.toggle('active', b.dataset.id === S.cur.arg));
+  markFolderActive();
+}
+function markFolderActive() { $$('#playlists .pl-folder').forEach(f => f.classList.toggle('has-active', !!f.querySelector('.pl-item.active'))); }
+function moveToFolder(plId, folderId) {
+  const fs = getFolders(); fs.forEach(f => { f.ids = f.ids.filter(x => x !== plId); });
+  const f = fs.find(x => x.id === folderId); if (f) { f.ids.push(plId); f.open = true; }
+  saveFolders(fs);
+}
+function newFolder(withPl = null) {
+  const fs = getFolders(), id = 'f' + Date.now().toString(36);
+  fs.unshift({ id, name: 'New folder', open: true, ids: [] });
+  if (withPl) fs.forEach(f => { f.ids = f.ids.filter(x => x !== withPl); });
+  if (withPl) fs[0].ids.push(withPl);
+  saveFolders(fs); renameFolder(id, true);
+}
+// Rename right in the sidebar: Enter or clicking away saves, Esc cancels (and drops a brand-new empty folder).
+function renameFolder(id, isNew = false) {
+  const row = $(`#playlists [data-folder-toggle="${CSS.escape(id)}"]`), nm = row?.querySelector('.pl-name'); if (!nm) return;
+  if ($('.app')?.classList.contains('side-min')) $('#sideToggle')?.click();
+  const f = getFolders().find(x => x.id === id); if (!f) return;
+  nm.innerHTML = `<input class="folder-name-in" maxlength="60" value="${esc(f.name)}" spellcheck="false">`;
+  const inp = nm.querySelector('input'); let done = false;
+  const finish = keep => {
+    if (done) return; done = true;
+    const fs = getFolders(), x = fs.find(y => y.id === id); if (!x) return renderSidePlaylists();
+    if (keep) x.name = inp.value.trim() || x.name;
+    else if (isNew && !x.ids.length) return saveFolders(fs.filter(y => y.id !== id));
+    saveFolders(fs);
+  };
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') { e.preventDefault(); finish(false); } });
+  ['click', 'mousedown', 'dblclick'].forEach(ev => inp.addEventListener(ev, e => e.stopPropagation()));
+  inp.addEventListener('blur', () => finish(true));
+  inp.focus(); inp.select();
+}
+function deleteFolder(id) {
+  const fs = getFolders(), f = fs.find(x => x.id === id); if (!f) return;
+  saveFolders(fs.filter(x => x.id !== id));
+  toast(`Removed the folder ${f.name}. Its playlists are still in your list.`);
+}
+function folderMenu(e, plId) {
+  const cur = folderOf(plId), fs = getFolders();
+  // Next tick: the click that chose "Move to folder…" would otherwise close this menu straight away.
+  setTimeout(() => showCtx(e, [
+    { icon: 'folderadd', label: 'New folder…', run: () => newFolder(plId) },
+    ...(fs.length ? ['-'] : []),
+    ...fs.map(f => ({ icon: cur?.id === f.id ? 'check' : 'folder', label: f.name, run: () => moveToFolder(plId, f.id) })),
+    ...(cur ? ['-', { icon: 'minus', label: `Take out of ${cur.name}`, run: () => moveToFolder(plId, null) }] : []),
+  ]), 0);
+}
+function bindFolders() {
+  const box = $('#playlists'), PL_DRAG = 'application/x-amplite-pl';
+  $('#newFolderBtn')?.addEventListener('click', () => newFolder());
+  const toggle = row => { const fs = getFolders(), f = fs.find(x => x.id === row.dataset.folderToggle); if (f) { f.open = !f.open; saveFolders(fs); } };
+  box.addEventListener('click', e => { const row = e.target.closest('[data-folder-toggle]'); if (row && !e.target.closest('input')) toggle(row); });
+  box.addEventListener('keydown', e => { const row = e.target.closest('[data-folder-toggle]'); if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(row); } if (row && e.target === row && e.key === 'F2') renameFolder(row.dataset.folderToggle); });
+  box.addEventListener('dblclick', e => { const row = e.target.closest('[data-folder-toggle]'); if (row && !e.target.closest('input')) { e.preventDefault(); renameFolder(row.dataset.folderToggle); } });
+  // Drag a playlist onto a folder to put it there, or onto the "Your playlists" heading to take it out.
+  box.addEventListener('dragstart', e => { const it = e.target.closest?.('.pl-item[data-id]'); if (it) e.dataTransfer.setData(PL_DRAG, it.dataset.id); }, true);
+  const head = $('.side-head'), clear = () => $$('.folder-drop').forEach(x => x.classList.remove('folder-drop'));
+  const over = (el, e) => { if (!e.dataTransfer.types.includes(PL_DRAG)) return false; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; clear(); el.classList.add('folder-drop'); return true; };
+  box.addEventListener('dragover', e => { const f = e.target.closest('.pl-folder'); if (f) over(f, e); });
+  head?.addEventListener('dragover', e => over(head, e));
+  [box, head].forEach(el => el?.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) clear(); }));
+  document.addEventListener('dragend', clear);
+  box.addEventListener('drop', e => { const f = e.target.closest('.pl-folder'), id = e.dataTransfer.getData(PL_DRAG); if (!f || !id) return; e.preventDefault(); e.stopPropagation(); clear(); moveToFolder(id, f.dataset.folder); });
+  head?.addEventListener('drop', e => { const id = e.dataTransfer.getData(PL_DRAG); if (!id) return; e.preventDefault(); e.stopPropagation(); clear(); if (folderOf(id)) moveToFolder(id, null); });
 }
 
 /* ---------------- pins (quick access) ---------------- */
@@ -4026,6 +4115,18 @@ function bindCtx() {
       if (t.artists?.[0]?.id) items.push({ icon: 'user', label: `Go to ${t.artists[0].name}`, run: () => navigate('artist', t.artists[0].id) });
       return showCtx(e, items);
     }
+    const fr = e.target.closest('[data-folder-toggle]');
+    if (fr) {
+      e.preventDefault();
+      const fid = fr.dataset.folderToggle, f = getFolders().find(x => x.id === fid); if (!f) return;
+      return showCtx(e, [
+        { icon: 'right', label: f.open ? 'Close folder' : 'Open folder', run: () => fr.click() },
+        { icon: 'edit', label: 'Rename…', run: () => renameFolder(fid) },
+        { icon: 'folderadd', label: 'New folder', run: () => newFolder() },
+        '-',
+        { icon: 'x', label: 'Remove folder (keeps its playlists)', run: () => deleteFolder(fid) },
+      ]);
+    }
     const el = e.target.closest('[data-pinfo]');
     if (!el) return;
     e.preventDefault();
@@ -4036,6 +4137,7 @@ function bindCtx() {
       { icon: 'right', label: 'Open', run: () => openPin(o) },
       '-',
       { icon: 'pin', label: pinned ? 'Unpin from sidebar' : 'Pin to sidebar', run: () => togglePin(o) },
+      ...(o.type === 'playlist' && o.id && S.playlists?.some(p => p?.id === o.id) ? [{ icon: 'folder', label: folderOf(o.id) ? 'Move to another folder…' : 'Move to folder…', run: () => folderMenu(e, o.id) }] : []),
       ...(o.type === 'playlist' && plFromSidebar(o.id)?.own ? ['-',
         { icon: 'edit', label: 'Rename…', run: () => openPlDialog(plFromSidebar(o.id)) },
         { icon: 'edit', label: 'Change cover…', run: () => navigate('playlist', o.id).then(() => S.pl?.id === o.id && openCoverMaker()) },
@@ -5399,7 +5501,7 @@ async function boot() {
 
   updatePlayerUI();
   if (S.me.product && S.me.product !== 'premium') toast('Heads up: Spotify only allows playback in Amplite on Premium accounts. You can still browse.');
-  renderPins(); bindPins(); bindCtx(); bindDrawer(); bindAddSongs(); bindPlDialog(); bindDrag();
+  renderPins(); bindPins(); bindFolders(); bindCtx(); bindDrawer(); bindAddSongs(); bindPlDialog(); bindDrag();
   // Background refreshes: update the sidebar / home if Spotify returned something new.
   // Registered before the first load so the playlist refresh it starts can't finish unheard.
   let swrPlT = 0;
