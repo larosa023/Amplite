@@ -5,6 +5,13 @@ const http = require('http');
 const integrations = require('./integrations');
 const fs = require('fs');
 const path = require('path');
+// Crash reports are saved on this PC by themselves (see crash.js). Hooked up first so even a
+// startup error is caught.
+const crash = require('./crash');
+crash.install({
+  engineLog: () => engine.logs,
+  notify: info => { if (mainWin && !mainWin.isDestroyed() && !mainWin.webContents.isCrashed()) mainWin.webContents.send('crash', info); },
+});
 
 // Spotify only accepts loopback redirect URIs for desktop apps, so the UI is served
 // from a tiny local server. Add http://127.0.0.1:43821/callback in your Spotify dashboard.
@@ -598,6 +605,36 @@ ipcMain.on('engine-config', (_e, opts) => { if (engine.configure(opts || {}) && 
 ipcMain.on('engine-restart', (_e, opts) => engine.restart(opts || {}));
 ipcMain.on('engine-stop', () => engine.stop());
 ipcMain.on('eq-set', (_e, eq) => engine.setEq(eq));
+
+/* ---------------- crash reports ---------------- */
+// A window that crashed: save a report, and bring the main window back (a few times at most, so a
+// page that crashes on load can't loop forever). The reloaded page then shows the "saved a report" notice.
+let winReloads = [];
+app.on('render-process-gone', (_e, wc, d) => {
+  if (d.reason === 'clean-exit' || quitting) return;
+  const which = wc === mainWin?.webContents ? 'main window' : wc === ampWin?.webContents ? 'mini amp' : wc === lyricsWin?.webContents ? 'desktop lyrics' : wc === panelWin?.webContents ? 'tray panel' : 'window';
+  crash.save('window', `${which} ${d.reason}, exit code ${d.exitCode}`);
+  if (wc === mainWin?.webContents) {
+    const now = Date.now(); winReloads = winReloads.filter(t => now - t < 120000);
+    if (winReloads.length < 3) { winReloads.push(now); setTimeout(() => { if (mainWin && !mainWin.isDestroyed()) mainWin.reload(); }, 800); }
+  }
+});
+ipcMain.on('crash-report', (_e, r = {}) => {
+  if (typeof r.what !== 'string') return;
+  crash.save('page', r.what.slice(0, 400), typeof r.detail === 'string' ? r.detail.slice(0, 6000) : '');
+});
+const crashKind = name => (String(name).match(/ (\w+)\.txt$/) || [])[1] || '';
+ipcMain.handle('crash', async (_e, action, file) => {
+  if (action === 'unseen') return crash.unseen().map(r => ({ file: r.file, name: r.name, kind: crashKind(r.name), at: r.at }));
+  if (action === 'seen') return crash.markSeen();
+  if (action === 'count') return crash.list().length;
+  if (action === 'open') {
+    const text = file && crash.read(file);
+    if (text != null) return shell.showItemInFolder(file);
+    fs.mkdirSync(crash.dir(), { recursive: true }); return shell.openPath(crash.dir());
+  }
+  if (action === 'copy') { const text = crash.read(file || crash.list()[0]?.file); if (text == null) return false; clipboard.writeText(text); return true; }
+});
 ipcMain.on('engine-vol', (_e, v) => engine.setVolume(+v));
 
 /* ---------------- official Spotify app (fallback playback) ---------------- */

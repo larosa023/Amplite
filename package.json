@@ -28,6 +28,7 @@
       "preload.js",
       "tray-preload.js",
       "engine.js",
+      "crash.js",
       "build/thumb/*.png",
       "integrations.js",
       "ollama.js",

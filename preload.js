@@ -50,6 +50,9 @@ contextBridge.exposeInMainWorld('amplite', {
   onHistory: cb => ipcRenderer.on('history-add', (_e, recs) => cb(recs)),
   onEngine: cb => ipcRenderer.on('engine', (_e, s) => cb(s)),
   drmReady: () => ipcRenderer.invoke('drm-ready'),
+  crash: (action, file) => ipcRenderer.invoke('crash', action, file),
+  reportError: (what, detail) => ipcRenderer.send('crash-report', { what: String(what), detail: String(detail || '') }),
+  onCrash: cb => ipcRenderer.on('crash', (_e, info) => cb(info)),
 });
 // Memory housekeeping for the page: how much the in-memory caches hold, and a way to empty them
 // (decoded covers and parsed resources of pages you've left). Kept apart from window.amplite on purpose.
