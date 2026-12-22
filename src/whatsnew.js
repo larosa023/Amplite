@@ -1,6 +1,17 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.35.0': [
+    ['Much faster: Liked Songs and big playlists open right away and fill in as they load, instead of waiting for every song. Only the rows you can see are kept in memory, so even thousands of songs scroll smoothly'],
+    ['Liked Songs and playlists now show up to 10,000 songs. Before, Liked Songs stopped at 2,000 and playlists at 2,500'],
+    ['Pick up where you left off: after a restart, your last song is waiting in the player. Press play and it carries on from the same spot and playlist'],
+    ['Reorder your playlists: drag songs up or down to move them, one or several at a time, with Undo. The dates you added them stay the same'],
+    ['Go to the song that’s playing: press J, or the target button next to Sort, in any playlist or Liked Songs'],
+    ['Fixed: buttons on Timeline and Friends could act several times after you had visited the page more than once, for example saving the same month as several playlists. It also slowly used more memory'],
+    ['Fixed: when the connection to Spotify dropped, Amplite could try to restart the song several times at once'],
+    ['Fixed: a volume change could be missed now and then'],
+    ['Stats does less work when it opens, especially with a long history'],
+  ],
   '1.34.0': [
     ['Quick search: press Ctrl + K anywhere in Amplite, type a song, artist, playlist or page, and press Enter to play it or go there. Ctrl + Enter adds a song to the queue'],
     ['Sleep timer: the moon button next to the volume. Pick 15 minutes, 30 minutes, 1 hour or the end of this song. The music fades out and pauses, and your volume is back to normal next time'],

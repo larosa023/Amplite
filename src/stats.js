@@ -18,9 +18,16 @@ let range = 'week';
 let busy = false;
 let importMsg = ''; // survives the redraw after an import
 
-const keyOf = s => (s || '').toLowerCase().replace(/\s*[([].*?[)\]]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+// Both run for every play in your history, mostly on the same few thousand names and days: remember the answers.
+const KEYS = new Map(), DAYS = new Map();
+const keyOf = s => { s ||= ''; let k = KEYS.get(s); if (k === undefined) { if (KEYS.size > 30000) KEYS.clear(); KEYS.set(s, k = s.toLowerCase().replace(/\s*[([].*?[)\]]/g, '').replace(/[^\p{L}\p{N}]+/gu, '')); } return k; };
 const playMs = r => r.ms || r.duration || 210000; // imported scrobbles don't say how long: assume a typical song
-const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const dayKey = t => { // by quarter hour: no time zone starts a day in between
+  const q = Math.floor(t / 9e5); let k = DAYS.get(q); if (k) return k;
+  const d = new Date(t); k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (DAYS.size > 60000) DAYS.clear(); DAYS.set(q, k); return k;
+};
+const yearOf = r => +dayKey(r.ts * 1000).slice(0, 4);
 const startOfDay = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const hm = ms => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
 const bigNum = ms => { const m = Math.round(ms / 60000); return m.toLocaleString(); };
@@ -631,12 +638,12 @@ function genreMapHTML(gm) {
 }
 // Year vs year.
 function yearStats(items, y) {
-  const inY = items.filter(r => new Date(r.ts * 1000).getFullYear() === y), art = new Map();
+  const inY = items.filter(r => yearOf(r) === y), art = new Map();
   inY.forEach(r => { const a = artistsOf(r)[0]; if (!a) return; const k = keyOf(a), e = art.get(k) || { name: a, ms: 0 }; e.ms += playMs(r); art.set(k, e); });
   return { y, ms: inY.reduce((t, r) => t + playMs(r), 0), plays: inY.length, artists: art.size, top: [...art.values()].sort((a, b) => b.ms - a.ms) };
 }
 function yearsHTML(items, a, b) {
-  const years = [...new Set(items.map(r => new Date(r.ts * 1000).getFullYear()))].sort((x, y) => y - x);
+  const years = [...new Set(items.map(yearOf))].sort((x, y) => y - x);
   if (years.length < 2) return `<section class="st-card wide"><h3>Year vs year</h3><p class="st-sub">Once you have more than one year of listening${C.lastfmUser ? ' (import your Last.fm history below)' : ''}, two years go side by side here.</p></section>`;
   a = years.includes(a) ? a : years[0]; b = years.includes(b) && b !== a ? b : years.find(y => y !== a);
   const A = yearStats(items, a), B = yearStats(items, b), keys = s => new Set(s.top.slice(0, 50).map(x => keyOf(x.name)));

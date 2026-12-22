@@ -116,7 +116,8 @@ export async function viewTimeline(el, ctx, alive) {
     obs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && alive()) more(box); }, { root: document.getElementById('view'), rootMargin: '900px' });
     obs.observe(box.querySelector('#tlSentinel'));
   }
-  el.addEventListener('click', e => {
+  // On this page's own element, not the shared view: handlers there would pile up with every visit.
+  el.firstElementChild.addEventListener('click', e => {
     const b = e.target.closest('[data-tl]'); if (b) { playMonth(b.dataset.k, b.dataset.tl === 'save', b); return; }
     const a = e.target.closest('[data-tl-artist]'); if (a) { a.dataset.tlArtist ? X.navigate('artist', a.dataset.tlArtist) : X.searchFor(a.dataset.name); return; }
     const y = e.target.closest('[data-tl-year]'); if (y) {

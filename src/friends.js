@@ -96,7 +96,8 @@ export async function viewFriends(el, ctx, alive) {
     catch (e) { X.toast(/not found/i.test(e.message) ? `Last.fm doesn’t know “${name}”.` : e.message); }
   };
   el.querySelector('#frAdd').onsubmit = e => { e.preventDefault(); const i = el.querySelector('#frName'); add(i.value).then(() => { i.value = ''; }); };
-  el.addEventListener('click', e => {
+  // On this page's own element, not the shared view: handlers there would pile up with every visit.
+  el.firstElementChild.addEventListener('click', e => {
     const s = e.target.closest('[data-fr-add]'); if (s) { add(s.dataset.frAdd); return; }
     const b = e.target.closest('[data-fr]'); if (!b) return;
     const u = b.closest('.fr-card')?.dataset.user; if (!u) return;

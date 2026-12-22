@@ -1705,3 +1705,18 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 #restoreBox .modal-card { padding:22px 24px 20px; }
 #restoreBox h3 { font-size:18px; margin:0 0 10px; }
 #restoreBox p { margin:0 0 8px; line-height:1.5; }
+
+/* ============ Long lists: only the rows near the window are in the page ============ */
+.tbody.long { overflow-anchor:none; contain:layout style; }
+.tbody.long .trow { content-visibility:visible; height:56px; min-height:0; }
+.trow-ph { height:56px; display:flex; align-items:center; gap:14px; padding:0 14px 0 64px; }
+.trow-ph i { width:40px; height:40px; border-radius:6px; background:var(--elev); }
+.trow-ph b { width:min(260px, 40%); height:12px; border-radius:6px; background:var(--elev); }
+.trow.drop-before { box-shadow:0 -2px 0 var(--accent); }
+.trow.drop-after { box-shadow:0 2px 0 var(--accent); }
+#view { overflow-x:hidden; }
+/* Room for row numbers up to 10,000 */
+.tracks:has(> .tbody.long) :is(.thead, .trow) { grid-template-columns:48px minmax(0,5fr) minmax(0,3fr) 60px; }
+.tbody.long .tnum { font-size:12.5px; letter-spacing:0; font-variant-numeric:tabular-nums; white-space:nowrap; padding-right:4px; }
+.trow-ph { padding-left:76px; }
+@media (max-width:1000px) { .tracks:has(> .tbody.long) :is(.thead, .trow) { grid-template-columns:48px minmax(0,1fr) 60px; } }

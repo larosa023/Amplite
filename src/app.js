@@ -117,7 +117,7 @@ const ICONS = {
   disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', playlists: '<path d="M3 6h13M3 11h13M3 16h8"/><path d="M20 6v10.5"/><circle cx="17.5" cy="16.5" r="2.5"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', library: '<path d="M4 4v16M9 4v16"/><path d="m14 4.5 5 15"/>', sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>', phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>', tools: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>', share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>', edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', minus: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
-  moon: '<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/>', check: '<path d="m5 12.5 4.5 4.5L19 7"/>', folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', folderadd: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/>', listadd: '<path d="M3 6h12M3 12h12M3 18h7M18 13v8M14 17h8"/>',
+  target: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>', moon: '<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/>', check: '<path d="m5 12.5 4.5 4.5L19 7"/>', folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', folderadd: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/>', listadd: '<path d="M3 6h12M3 12h12M3 18h7M18 13v8M14 17h8"/>',
 };
 const svg = n => {
   const v = ICONS[n];
@@ -302,19 +302,24 @@ async function apiFetch(url, path, { method, body, raw, query, fresh, bg }, retr
 }
 
 // Fetch every page of a paged endpoint (a few pages in parallel).
+// Every item of a paged list. onPart(part, total) gets each stretch as it arrives, so a page can show
+// the first songs straight away. Very long lists slow down a little, to stay under Spotify's request limit.
 async function pageAll(path, query = {}, max = 1500, opts = {}) {
-  const limit = query.limit || 50;
-  const first = await api(path, { ...opts, query: { ...query, limit, offset: 0 } });
-  const out = [...(first?.items || [])];
+  const { onPart, stop, ...o } = opts, limit = query.limit || 50, get = offset => api(path, { ...o, query: { ...query, limit, offset } });
+  const first = await get(0), out = [...(first?.items || [])];
   const total = Math.min(first?.total ?? out.length, max);
-  const offsets = [];
-  for (let o = limit; o < total; o += limit) offsets.push(o);
-  for (let i = 0; i < offsets.length; i += 4) {
-    const pages = await Promise.all(offsets.slice(i, i + 4).map(o => api(path, { ...opts, query: { ...query, limit, offset: o } })));
-    pages.forEach(p => out.push(...(p?.items || [])));
+  onPart?.(out.slice(), total);
+  for (let at = limit; at < total;) {
+    if (stop?.()) return out;
+    const many = at < 2000 ? 4 : 2, pages = [], t0 = Date.now();
+    for (let k = 0; k < many && at < total; k++, at += limit) pages.push(get(at));
+    const part = (await Promise.all(pages)).flatMap(p => p?.items || []);
+    out.push(...part); onPart?.(part, total);
+    if (at >= 2000 && at < total) await sleep(Math.max(0, 250 - (Date.now() - t0)));
   }
   return out;
 }
+const MAX_SONGS = 10000; // Spotify's own limit for a playlist
 
 function norm(t) {
   if (!t || !t.uri) return null;
@@ -442,7 +447,8 @@ async function poll() {
     if (mine < (S.pollApplied || 0)) return; // an older check finished after a newer one
     S.pollApplied = mine;
     if (!d || !d.item) {
-      if (S.now?.source === 'remote') { S.now = null; updatePlayerUI(); }
+      if (S.now?.source === 'remote') { S.now = null; showSaved(); updatePlayerUI(); }
+      else if (!S.now || (S.now.source === 'saved' && !S.now.paused && Date.now() - (S.savedAt || 0) > 15000)) { S.now = null; if (showSaved()) updatePlayerUI(); }
       if (dropped()) recoverPlayback();
       return;
     }
@@ -477,13 +483,38 @@ async function poll() {
         api('/me/player/volume', { method: 'PUT', query: { volume_percent: 100, device_id: d.device.id } }).catch(() => {});
       }
     } else if (vp != null && Date.now() - (S.volAt || 0) > 2000 && Math.abs(vp / 100 - S.volume) > 0.01) { S.volume = vp / 100; syncVolume(); }
+    saveNow();
     updatePlayerUI();
   } catch { S.pollFails = (S.pollFails || 0) + 1; }
 }
+// Pick up where you left off: the last song, spot and playlist are remembered, and shown paused when
+// nothing is playing (after a restart, say). Play carries on from there.
+function saveNow(now = false) {
+  const n = S.now; if (!n || n.source === 'saved' || !/^spotify:(track|episode):/.test(n.uri || '')) return;
+  const key = n.uri + n.paused + n.context, t = Date.now();
+  if (!now && S.savedKey === key && t - (S.savedT || 0) < 20000) return;
+  S.savedKey = key; S.savedT = t;
+  const list = S.lastPlay?.body?.uris;
+  store.set('lastNow', { at: t, uri: n.uri, id: n.id, name: n.name, artists: n.artists, album: n.album, duration: n.duration, position: Math.round(pos()), context: n.context || null, uris: !n.context && list?.includes(n.uri) ? list.slice(0, 100) : null });
+}
+function showSaved() {
+  const l = store.get('lastNow', null); if (S.now || !l?.uri || !l.name || S.lastPlay && Date.now() - S.lastPlay.t < 15000) return false;
+  const near = l.duration && l.position > l.duration - 5000; // it was over: start it from the top
+  S.now = { source: 'saved', device: '', uri: l.uri, id: l.id, name: l.name, artists: l.artists || [], album: l.album || {}, duration: l.duration || 0, position: near ? 0 : l.position || 0, paused: true, shuffle: false, repeat: 0, ts: performance.now(), context: l.context || null, uris: l.uris || null };
+  return true;
+}
+function playSaved() {
+  const n = S.now, position_ms = Math.max(0, Math.round(pos())), i = n.uris?.indexOf(n.uri) ?? -1;
+  n.position = position_ms; n.ts = performance.now(); n.paused = false; S.savedAt = Date.now(); updatePlayerUI();
+  return startPlayback(/^spotify:(playlist|album):|:collection$/.test(n.context || '') ? { context_uri: n.context, offset: { uri: n.uri }, position_ms }
+    : { uris: i >= 0 ? n.uris : [n.uri], offset: { position: Math.max(0, i) }, position_ms });
+}
+addEventListener('pagehide', () => saveNow(true));
 // The engine was playing a moment ago and now Spotify says nothing is playing: its connection to
 // Spotify dropped or it restarted. Start the same song again at the same spot instead of going silent.
 const dropped = () => useEngine() && S.lastGood?.playing && Date.now() - S.lastGood.at < 180000
-  && S.lastGood.position + (Date.now() - S.lastGood.at) < (S.lastGood.duration || 0) - 5000 // not just the end of the last song && !S.recovering && Date.now() - (S.recoveredAt || 0) > 45000;
+  && !S.recovering && Date.now() - (S.recoveredAt || 0) > 45000
+  && S.lastGood.position + (Date.now() - S.lastGood.at) < (S.lastGood.duration || 0) - 5000; // not just the end of the last song
 async function recoverPlayback() {
   const g = S.lastGood; S.recovering = true;
   try {
@@ -836,7 +867,8 @@ function playUris(uris, idx = 0) {
 
 async function resume() {
   SLEEP?.awake();
-  if (!S.now) return toast('Pick something to play first.');
+  if (!S.now && !showSaved()) return toast('Pick something to play first.');
+  if (S.now.source === 'saved') return playSaved();
   if (isLocal()) return S.player.resume();
   acted({ paused: false }); S.now.position = pos(); S.now.paused = false; S.now.ts = performance.now(); updatePlayerUI();
   try { await api('/me/player/play', { method: 'PUT' }); pollSoon(900); } catch (e) { S.opt = null; fail(e); pollSoon(200); }
@@ -856,11 +888,13 @@ function noteSkip() {
   if (at < Math.min(30000, (n.duration || 60000) * 0.5)) window.amplite.history('skip', { uri: n.uri, title: n.name, artist: n.artists?.map(a => a.name).join(', '), at, ctx: n.context || '' }).catch(() => {});
 }
 async function next() {
-  noteSkip(); S.userSkipAt = Date.now();
+  if (S.now?.source === 'saved') { await playSaved(); await sleep(900); } else noteSkip();
+  S.userSkipAt = Date.now();
   if (isLocal()) return S.player.nextTrack();
   acted(); try { await api('/me/player/next', { method: 'POST' }); pollBurst(); } catch (e) { fail(e); }
 }
 async function prev() {
+  if (S.now?.source === 'saved') return seek(0).then(playSaved);
   S.userSkipAt = Date.now();
   if (isLocal()) return S.player.previousTrack();
   acted(); try { await api('/me/player/previous', { method: 'POST' }); pollBurst(); } catch (e) { fail(e); }
@@ -869,11 +903,12 @@ async function seek(ms) {
   if (!S.now) return;
   ms = Math.max(0, Math.round(ms));
   S.now.position = ms; S.now.ts = performance.now();
+  if (S.now.source === 'saved' && S.now.paused) return updatePlayerUI(); // Play starts from there
   if (isLocal()) return S.player.seek(ms);
   acted({ position: ms, uri: S.now.uri, ts: performance.now() });
   try { await api('/me/player/seek', { method: 'PUT', query: { position_ms: ms } }); pollSoon(1200); } catch (e) { fail(e); }
 }
-async function stop() { await pause(); await seek(0); if (S.now) { S.now.paused = true; S.opt = { ...S.opt, paused: true }; updatePlayerUI(); } }
+async function stop() { if (S.now?.source === 'saved' && S.now.paused) return; await pause(); await seek(0); if (S.now) { S.now.paused = true; S.opt = { ...S.opt, paused: true }; updatePlayerUI(); } }
 // Shuffle and repeat. Spotify refuses them ("Restriction violated") for some things that are playing —
 // songs started on their own or as a list, and on some devices — so when it does, Amplite does it itself:
 // it shuffles what's coming up and replays it in the new order, and repeats a song by starting it again.
@@ -1170,8 +1205,7 @@ function markPlaying() {
   if (mainHidden()) { S.markDirty = true; return; } // done when the window is shown again
   S.markDirty = false;
   const uri = S.now?.uri;
-  $$('.trow.playing').forEach(r => r.classList.remove('playing'));
-  if (uri) $$(`.trow[data-uri="${CSS.escape(uri)}"]`).forEach(r => r.classList.add('playing'));
+  for (const r of document.querySelectorAll('.trow')) { const on = !!uri && r.dataset.uri === uri; if (on !== r.classList.contains('playing')) r.classList.toggle('playing', on); }
 }
 const TB = {};
 function tickBar() {
@@ -1338,7 +1372,7 @@ async function navigate(name, arg = '', push = true) {
   $('#fwdBtn').disabled = !S.fwd.length;
   const el = $('#view'), tok = ++navToken, alive = () => tok === navToken;
   if (push) el.scrollTop = 0;
-  S.lists = []; S.hero = null; S.pl = null; closeAddSongs(); SEL.li = null; SEL.idx.clear(); SEL.anchor = null;
+  S.lists = []; S.hero = null; S.pl = null; closeAddSongs(); SEL.li = null; SEL.idx.clear(); SEL.anchor = null; $('#view').onscroll = drawListsSoon;
   // Pages that load quickly (most, thanks to the cache) never flash a spinner; new pages fade in.
   // A page that has already drawn something (and is only filling in the rest) is never covered by it.
   const before = el.firstElementChild;
@@ -1383,40 +1417,85 @@ function card({ kind, id, uri, title, sub, image, round }) {
     <div class="card-title">${esc(title)}</div><div class="card-sub">${esc(sub || '')}</div></div>`;
 }
 
-function trackRows(tracks, { showAlbum, showArt, removable, li }, offset = 0) {
-  const rm = removable ? `<button class="trm" data-rm title="Remove from this playlist">${svg('minus')}</button>` : '';
-  const sel = li != null && SEL.li === li ? SEL.idx : null;
-  return tracks.map((t, j) => { const i = j + offset; return `<div class="trow ${t.playable ? '' : 'dim'}${sel?.has(i) ? ' sel' : ''}" draggable="true" data-idx="${i}" data-uri="${esc(t.uri)}" data-q="${esc(`${t.name} ${t.artists.map(a => a.name).join(' ')} ${t.album?.name || ''}`.toLowerCase())}">
+function trackRow(t, i, { showAlbum, showArt, removable, li }) {
+  if (!t) return `<div class="trow-ph" aria-hidden="true"><i></i><b></b></div>`; // still loading
+  const cls = `${t.playable ? '' : ' dim'}${li != null && SEL.li === li && SEL.idx.has(i) ? ' sel' : ''}${S.now?.uri === t.uri ? ' playing' : ''}`;
+  return `<div class="trow${cls}" draggable="true" data-idx="${i}" data-uri="${esc(t.uri)}">
       <div class="tnum"><span>${i + 1}</span>${svg('play')}</div>
       <div class="tmain">${showArt && t.album?.image ? `<img src="${esc(t.album.image)}" alt="" loading="lazy" decoding="async">` : ''}
         <div class="ttext"><div class="tname">${esc(t.name)}</div><div class="tartist">${artistLinks(t.artists)}</div></div></div>
       ${showAlbum ? `<div class="talbum">${t.album?.id ? `<a data-open="album:${esc(t.album.id)}">${esc(t.album.name)}</a>` : esc(t.album?.name || '')}</div>` : ''}
-      <div class="tdur">${rm}${fmt(t.duration)}</div></div>`; }).join('');
+      <div class="tdur">${removable ? `<button class="trm" data-rm title="Remove from this playlist">${svg('minus')}</button>` : ''}${fmt(t.duration)}</div></div>`;
 }
-// Long lists: render the first rows immediately and the rest in small chunks between frames,
-// so opening a 2,000-song library never blocks the window.
-const FIRST_ROWS = 150, CHUNK_ROWS = 250;
-function trackTable(tracks, { context = null, showAlbum = true, showArt = true, removable = false } = {}) {
-  const li = S.lists.length;
-  S.lists.push({ tracks, orig: tracks, context, showAlbum, showArt, removable, li });
-  if (tracks.length > FIRST_ROWS) setTimeout(() => fillRows(li), 0);
+const trackRows = (tracks, L, offset = 0) => tracks.map((t, j) => trackRow(t, j + offset, L)).join('');
+// Long lists only keep the rows around what you can see in the page; the rest is empty space of the
+// right height. A 10,000-song list scrolls like a 50-song one.
+//   L.tracks  what's listed, in order        L.show   indexes left by the filter (null = all)
+//   L.total   songs still arriving included  L.win    [from, to) of the rows drawn now (long lists only)
+const LONG_LIST = 150, ROW_H = 56, ROWS_EXTRA = 14;
+function trackTable(tracks, { context = null, showAlbum = true, showArt = true, removable = false, total = 0 } = {}) {
+  const li = S.lists.length, L = { tracks, orig: tracks, context, showAlbum, showArt, removable, li, total, show: null, win: null };
+  S.lists.push(L);
+  const long = isLong(L);
+  if (long) queueMicrotask(() => drawList(L, true)); // the page puts this HTML in right after
   return `<div class="tracks ${showAlbum ? '' : 'no-album'}" data-list="${li}">
     <div class="thead"><span>#</span><span>Title</span>${showAlbum ? '<span>Album</span>' : ''}<span class="tdur">${svg('clock')}</span></div>
-    <div class="tbody">${trackRows(tracks.slice(0, FIRST_ROWS), S.lists[li])}</div>
+    <div class="tbody${long ? ' long' : ''}">${long ? '' : trackRows(tracks, L)}</div>
   </div>`;
 }
-function fillRows(li, from = FIRST_ROWS) {
-  const L = S.lists[li], body = $(`.tracks[data-list="${li}"] .tbody`);
-  if (!L || !body) return; // navigated away
-  const gen = L.gen = (L.gen || 0) + (from === FIRST_ROWS ? 1 : 0);
-  const step = start => {
-    if (L.gen !== gen || !body.isConnected) return; // list was re-sorted or the page changed
-    const part = L.tracks.slice(start, start + CHUNK_ROWS);
-    if (!part.length) { applyListFilter(); markPlaying(); return; }
-    body.insertAdjacentHTML('beforeend', trackRows(part, L, start));
-    requestAnimationFrame(() => step(start + CHUNK_ROWS));
-  };
-  requestAnimationFrame(() => step(from));
+const isLong = L => Math.max(L.total || 0, L.tracks.length) > LONG_LIST;
+const listCount = L => L.show ? L.show.length : Math.max(L.tracks.length, L.total || 0);
+function listBody(L) {
+  if (S.lists[L.li] !== L) return null; // the page changed
+  if (!L.body?.isConnected) L.body = $(`.tracks[data-list="${L.li}"] .tbody`);
+  return L.body;
+}
+function drawList(L, fresh = false) {
+  const body = listBody(L); if (!body) return;
+  if (!isLong(L)) {
+    if (L.win) { L.win = null; body.classList.remove('long'); body.style.padding = ''; fresh = true; }
+    if (fresh) body.innerHTML = trackRows(L.tracks, L);
+    const on = L.show && new Set(L.show);
+    for (const row of body.children) row.hidden = !!on && !on.has(+row.dataset.idx);
+    return;
+  }
+  body.classList.add('long');
+  const view = $('#view'), n = listCount(L), top = view.getBoundingClientRect().top - body.getBoundingClientRect().top;
+  const first = Math.floor(top / ROW_H), last = Math.ceil((top + view.clientHeight) / ROW_H), fit = x => Math.max(0, Math.min(n, x));
+  let [a, b] = L.win || [0, 0];
+  if (!fresh && L.win && b <= n && a <= fit(first - 4) && b >= fit(last + 4)) { if (L.n !== n) { L.n = n; body.style.padding = `${a * ROW_H}px 0 ${(n - b) * ROW_H}px`; } return; }
+  let na = fit(first - ROWS_EXTRA), nb = Math.max(na, fit(last + ROWS_EXTRA));
+  // While you drag a song the row under the mouse has to stay, so rows are only added.
+  if (!fresh && L.win && document.documentElement.classList.contains('dragging-songs')) { na = Math.min(na, a); nb = Math.max(nb, b); }
+  const html = (x, y) => { let h = ''; for (let k = x; k < y; k++) { const i = L.show ? L.show[k] : k; h += trackRow(L.tracks[i], i, L); } return h; };
+  if (fresh || !L.win || na >= b || nb <= a) body.innerHTML = html(na, nb);
+  else { // keep the rows that stay, so hover, focus and pictures aren't lost
+    while (a < na) { body.firstElementChild.remove(); a++; }
+    while (b > nb) { body.lastElementChild.remove(); b--; }
+    if (na < a) body.insertAdjacentHTML('afterbegin', html(na, a));
+    if (nb > b) body.insertAdjacentHTML('beforeend', html(b, nb));
+  }
+  L.win = [na, nb]; L.n = n;
+  body.style.padding = `${na * ROW_H}px 0 ${(n - nb) * ROW_H}px`;
+}
+let drawT = 0;
+function drawListsSoon() {
+  if (drawT || !S.lists.some(isLong)) return;
+  drawT = requestAnimationFrame(() => {
+    drawT = 0;
+    for (const L of S.lists) if (isLong(L)) drawList(L);
+  });
+}
+// Puts more songs at the end of a list (search results, a song you added, the rest of a long playlist).
+function addToList(L, more) {
+  const from = L.tracks.length, own = L.tracks === L.orig, was = isLong(L);
+  L.orig = L.orig.concat(more); L.tracks = own ? L.orig : L.tracks.concat(more);
+  refilter(L);
+  if (isLong(L)) {
+    // Rows that were on screen as "still loading" get their songs.
+    const [, b] = L.win || [0, 0]; drawList(L, !was || !L.win || !!L.show || b > from); return;
+  }
+  listBody(L)?.insertAdjacentHTML('beforeend', trackRows(more, L, from)); drawList(L);
 }
 
 /* ---- filter / sort / shuffle for the page's main track list ---- */
@@ -1432,26 +1511,93 @@ function listToolsHTML() {
   return `<button class="icon-btn big-shuffle" data-hero-shuffle title="Shuffle play">${svg('shuffle')}</button>
     <div class="list-tools">
       <div class="filter-box">${svg('search')}<input id="listFilter" type="search" placeholder="Filter" autocomplete="off" spellcheck="false"></div>
+      <button class="icon-btn" data-jump-now title="Go to the song that’s playing (J)">${svg('target')}</button>
       <select id="listSort" title="Sort">${Object.entries(SORTS).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join('')}</select>
     </div>`;
 }
-function applyListFilter() {
-  const q = ($('#listFilter')?.value || '').trim().toLowerCase();
-  const tbl = $('.tracks[data-list="0"]'); if (!tbl) return;
-  let shown = 0;
-  for (const r of tbl.querySelectorAll('.trow')) { const ok = !q || r.dataset.q.includes(q); r.hidden = !ok; if (ok) shown++; }
-  const meta = $('#listCount'); if (meta) meta.textContent = q ? `${shown} of ${S.lists[0].tracks.length} songs match` : '';
+const songText = t => t._q ??= `${t.name} ${t.artists.map(a => a.name).join(' ')} ${t.album?.name || ''}`.toLowerCase();
+function refilter(L) {
+  const q = L.li === 0 ? ($('#listFilter')?.value || '').trim().toLowerCase() : '';
+  L.show = null; if (q) { L.show = []; L.tracks.forEach((t, i) => { if (songText(t).includes(q)) L.show.push(i); }); }
+  if (L.li === 0) { const meta = $('#listCount'); if (meta) meta.textContent = q ? `${L.show.length} of ${L.tracks.length} songs match` : ''; }
 }
-function applyListSort(key) {
-  const L = S.lists[0], tbl = $('.tracks[data-list="0"] .tbody'); if (!L || !tbl) return;
+function applyListFilter() { const L = S.lists[0]; if (!L || !listBody(L)) return; refilter(L); drawList(L, isLong(L)); }
+async function applyListSort(key) {
+  const L = S.lists[0]; if (!L || !listBody(L)) return;
+  store.set('sort:' + S.cur?.name, key);
+  L.sort = key;
+  if (L.pending) { await L.pending; if (S.lists[0] !== L || L.sort !== key) return; } // sorting needs every song
   const cmp = SORTS[key]?.[1];
   L.tracks = cmp ? [...L.orig].sort(cmp) : L.orig;
-  clearSel();
-  tbl.innerHTML = trackRows(L.tracks.slice(0, FIRST_ROWS), L);
-  if (L.tracks.length > FIRST_ROWS) fillRows(0);
-  store.set('sort:' + S.cur?.name, key);
-  applyListFilter(); markPlaying();
+  clearSel(); refilter(L); drawList(L, true);
 }
+// Scrolls the open list to the song that's playing.
+async function jumpToPlaying() {
+  const L = S.lists[0], uri = S.now?.uri; if (!L || !$('#listSort')) return;
+  if (!uri) return toast('Nothing is playing.');
+  let i = L.tracks.findIndex(t => t.uri === uri);
+  if (i < 0 && L.pending) { await L.pending; if (S.lists[0] !== L) return; i = L.tracks.findIndex(t => t.uri === uri); }
+  if (i < 0) return toast('The song that’s playing isn’t in this list.');
+  if (L.show && !L.show.includes(i)) { $('#listFilter').value = ''; applyListFilter(); }
+  const k = L.show ? L.show.indexOf(i) : i, view = $('#view'), body = listBody(L); if (!body) return;
+  view.scrollTop += body.getBoundingClientRect().top - view.getBoundingClientRect().top + k * ROW_H - view.clientHeight / 2 + ROW_H / 2;
+  if (isLong(L)) drawList(L);
+  const row = body.querySelector(`.trow[data-idx="${i}"]`);
+  row?.animate([{ background: 'color-mix(in srgb, var(--accent) 35%, transparent)' }, { background: 'transparent' }], { duration: 1200 });
+}
+// Things that need the whole list (shuffle, duplicates, export…) wait for the last songs to arrive.
+const listReady = () => S.lists[0]?.pending || null;
+function whenListed(fn) { // runs now, or as soon as the open playlist has finished loading
+  const L = S.lists[0]; if (!L?.pending) return void fn();
+  toast('One moment, still loading this playlist…'); L.pending.then(() => { if (S.lists[0] === L) fn(); });
+}
+// Loads a song list page by page. `show(tracks, total)` draws the page once, with the first songs;
+// the rest is added as it comes in, and `done(tracks)` runs with all of them.
+// A list that hasn't changed since you last opened it (same `stamp`) comes from memory.
+const LISTS = new Map(); // key -> { stamp, tracks }
+function keepList(key, stamp, tracks, holes) { LISTS.delete(key); if (stamp) LISTS.set(key, { stamp, tracks, holes }); while (LISTS.size > 6) LISTS.delete(LISTS.keys().next().value); }
+async function songList({ key, path, stamp, alive, show, done }) {
+  let holes = 0;
+  const read = items => { const out = readAll(items); holes += items.length - out.length; return out; };
+  const readAll = items => items.map(i => { const t = norm(i.item || i.track); if (t) t.added = i.added_at; return t; }).filter(Boolean);
+  let L = null, shown = false, finish, all = [];
+  const pending = new Promise(res => { finish = res; });
+  const known = LISTS.get(key);
+  const draw = (tracks, total, more) => { shown = true; show(tracks, total); L = S.lists[0]; if (L && more) { L.pending = pending; } };
+  const end = tracks => { if (L) { L.pending = null; L.total = 0; L.holes = holes; } if (alive()) done(tracks); finish(); };
+  if (known && stamp && known.stamp === stamp) { holes = known.holes; draw(known.tracks.slice(), known.tracks.length, false); end(known.tracks); return; }
+  let reuse = false;
+  const load = async () => {
+    await pageAll(path, { limit: 50 }, MAX_SONGS, {
+      stop: () => reuse || !alive(),
+      onPart: (items, total) => {
+        if (reuse || !alive()) return;
+        const part = read(items);
+        if (!shown) {
+          // Liked Songs has no version number: same total and same newest songs means nothing changed.
+          if (!stamp && known && known.stamp === total + '|' + part.map(t => t.uri).join()) { reuse = true; holes = known.holes; draw(known.tracks.slice(), known.tracks.length, false); end(known.tracks); return; }
+          if (!stamp) stamp = total + '|' + part.map(t => t.uri).join();
+          all = part; draw(part, total, total > items.length); return;
+        }
+        all = all.concat(part); if (L && S.lists[0] === L) addToList(L, part);
+      },
+    });
+  };
+  const rest = load().then(() => {
+    if (reuse) return;
+    if (!alive()) return finish();
+    keepList(key, stamp, all, holes); end(all);
+    if (L && listBody(L)) { refilter(L); drawList(L, isLong(L)); }
+  });
+  // The page counts as open once the first songs are there; a failure before that shows the error page.
+  await Promise.race([rest, new Promise(res => { const t = setInterval(() => { if (shown || !alive()) { clearInterval(t); res(); } }, 15); rest.finally(() => clearInterval(t)).catch(() => {}); })]);
+  rest.catch(e => {
+    if (!shown || !alive()) return finish();
+    const got = all.length, of = L?.total || 0; end(all);
+    if (L && listBody(L)) { refilter(L); drawList(L, true); listBody(L).insertAdjacentHTML('afterend', `<p class="note">Loaded ${got.toLocaleString()} of ${of.toLocaleString()} songs. ${esc(e.message)}. <button class="pill-btn" data-nav-again>Load the rest</button></p>`); }
+  });
+}
+
 // Smart shuffle: random, but songs by the same artist are spread apart and anything you played in
 // the last two days goes to the back. Plain Spotify shuffle if it's turned off in Settings.
 const RECENT = { at: 0, uris: new Set() };
@@ -1483,6 +1629,7 @@ async function smartOrder(tracks) {
   return [...spreadArtists(fresh), ...spreadArtists(stale)];
 }
 async function shufflePlay() {
+  await listReady();
   const L = S.lists[0]; if (!L) return;
   const ok = L.tracks.filter(t => t.playable); if (!ok.length) return;
   if (CFG.ui.smartShuffle !== false && ok.length > 2) {
@@ -1520,9 +1667,8 @@ function hero({ image, art, round, kind, title, desc, meta, pin, tools, extra, e
     ${pin ? `<button class="pin-btn ${isPinned(pin) ? 'on' : ''}" data-pin-toggle title="${isPinned(pin) ? 'Unpin' : 'Pin to sidebar'}">${svg('pin')}<span>${isPinned(pin) ? 'Pinned' : 'Pin'}</span></button>` : ''}${extra2 || ''}</div>`;
 }
 
-function playRow(row) {
-  const list = S.lists[+row.closest('.tracks').dataset.list];
-  const t = list?.tracks[+row.dataset.idx];
+function playRow(row) { const list = S.lists[+row.closest('.tracks')?.dataset.list]; playFrom(list, list?.tracks[+row.dataset.idx]); }
+function playFrom(list, t) {
   if (!t) return;
   if (!t.playable) return toast("This track isn't available.");
   if (list.context) return playContext(list.context, t.uri);
@@ -1766,22 +1912,24 @@ async function viewSearch(el, _, alive) {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Loading…';
     const r = await page(off); off += 20;
     if (!alive()) return;
-    if (kind === 'track') { const L = S.lists[li]; if (L) r.items.map(norm).filter(Boolean).forEach(t => appendToList(L, t)); markPlaying(); }
+    if (kind === 'track') { const L = S.lists[li]; if (L) addToList(L, r.items.map(norm).filter(Boolean)); }
     else $('#srGrid')?.insertAdjacentHTML('beforeend', r.items.map(srCards[kind]).join(''));
     if (!r.more || !r.items.length) b.remove(); else { b.disabled = false; b.textContent = 'Show more'; }
   });
 }
 
 async function viewLiked(el, _, alive) {
-  const items = await pageAll('/me/tracks', { limit: 50 }, 2000);
-  if (!alive()) return;
-  const tracks = items.map(i => { const t = norm(i.track); if (t) t.added = i.added_at; return t; }).filter(Boolean);
-  el.innerHTML = hero({
-    art: `<div class="hero-art liked-art">${svg('heart')}</div>`, kind: 'Playlist', title: 'Liked Songs', tools: tracks.length > 0,
-    pin: { type: 'liked', id: '', uri: '', name: 'Liked Songs', image: '' },
-    meta: `${esc(S.me?.display_name || '')} · ${tracks.length} songs`,
-  }) + `<div class="pad">${tracks.length ? trackTable(tracks) : '<p class="muted">Tap the heart on any song to save it here.</p>'}</div>`;
-  initListTools();
+  const meta = (n, tracks) => `${esc(S.me?.display_name || '')} · ${n.toLocaleString()} songs${tracks ? `, ${longDur(tracks.reduce((s, t) => s + t.duration, 0))}` : ''}`;
+  await songList({ key: 'liked', path: '/me/tracks', alive,
+    show: (tracks, total) => {
+      el.innerHTML = hero({
+        art: `<div class="hero-art liked-art">${svg('heart')}</div>`, kind: 'Playlist', title: 'Liked Songs', tools: tracks.length > 0,
+        pin: { type: 'liked', id: '', uri: '', name: 'Liked Songs', image: '' }, meta: `<span id="likedMeta">${meta(total)}</span>`,
+      }) + `<div class="pad">${tracks.length ? trackTable(tracks, { total }) : '<p class="muted">Tap the heart on any song to save it here.</p>'}</div>`;
+      initListTools();
+    },
+    done: tracks => { const m = $('#likedMeta'); if (m && tracks.length) m.innerHTML = meta(tracks.length, tracks); },
+  });
 }
 
 // ---- playlists Spotify won't list to Amplite (Blends, Spotify mixes, other people's playlists) ----
@@ -1898,48 +2046,58 @@ async function viewPlaylist(el, id, alive) {
   try { pl = await api(`/playlists/${id}`); }
   catch (e) { if ((e?.status === 404 || e?.status === 403) && isMade(id)) return viewMade(el, id, alive); throw e; }
   if (!alive()) return;
-  let tracks = [], note = '', hidden = false;
+  const plLen = tracks => `${tracks.length ? `, ${longDur(tracks.reduce((s, t) => s + t.duration, 0))}` : ''}${tracks.some(t => t.added) ? ` · updated ${ago(Math.max(...tracks.filter(t => t.added).map(t => Date.parse(t.added))))}` : ''}`;
+  const show = (tracks, coming = 0, { note = '', hidden = false } = {}) => {
+    S.hero = { context: pl.uri };
+    const editable = canEdit(pl) && !note && !hidden;
+    S.pl = { id: pl.id, uri: pl.uri, name: pl.name, editable, desc: stripHtml(pl.description || ''), public: !!pl.public, own: pl.owner?.id === S.me?.id, hidden };
+    let total = pl.items?.total ?? pl.tracks?.total ?? tracks.length;
+    const loading = coming > tracks.length;
+    if (hidden && !(total > 0)) total = tracks.length;
+    if (hidden && total > tracks.length) note = `Showing the first ${tracks.length} of ${total} songs (that’s all Spotify’s public player lists). Press play and the whole playlist plays.`;
+    el.innerHTML = hero({
+      image: img(pl.images), kind: pl.public === false ? 'Private playlist' : 'Playlist', title: pl.name, tools: tracks.length > 0,
+      pin: { type: 'playlist', id: pl.id, uri: pl.uri, name: pl.name, image: img(pl.images, 64) },
+      desc: stripHtml(pl.description), meta: `${esc(pl.owner?.display_name || '')} · <span id="plCount">${total}</span> songs<span id="plLen">${loading ? '' : plLen(tracks)}</span>`,
+      extra: editable ? `<button class="pin-btn" data-add-songs title="Add songs to this playlist">${svg('plus')}<span>Add songs</span></button>`
+        + (IS_APP ? `<button class="pin-btn" data-pl-more title="Add more songs like these: top songs from this playlist’s artists and similar ones">${svg('sparkle')}<span>More songs</span></button>` : '') : '',
+      extra2: (canEdit(pl) && pl.owner?.id === S.me?.id ? `<button class="pin-btn icon-only" data-edit-pl title="Rename, change description or delete">${svg('edit')}</button>` : '')
+        + (tracks.length ? `<button class="pin-btn icon-only" data-pl-tools title="Playlist tools">${svg('tools')}</button>` : ''),
+    }) + (tracks.length > 4 ? `<div class="pad pl-summary" id="plSummary">${loading ? '' : plMostly(tracks)}</div>` : '') + `<div class="pad">${tracks.length ? trackTable(tracks, { context: pl.uri, removable: editable && !loading, total: coming })
+      : editable ? `<div class="empty small"><p>This playlist is empty.</p><button class="pill-btn" data-add-songs>${svg('plus')} Add songs</button></div>` : ''}${note ? `<p class="note">${note}</p>` : ''}</div>`
+      + (tracks.length ? `<section class="recs pad" id="recs" data-pl="${esc(pl.id)}"></section>` : '');
+    if (S.pl.own && IS_APP) {
+      const ha = el.querySelector('.hero-art');
+      if (ha) { const w = document.createElement('div'); w.className = 'hero-art-wrap'; ha.replaceWith(w); w.append(ha); w.insertAdjacentHTML('beforeend', `<button class="cover-edit" data-cover-edit title="Change cover">${svg('edit')}<span>Change cover</span></button>`); }
+    }
+    initListTools();
+    if (hidden) fillHidden(tracks);
+  };
+  const filled = tracks => {
+    // Everything that needs all the songs: length, "mostly", the remove buttons, suggestions.
+    const L = S.lists[0], len = $('#plLen'), sum = $('#plSummary');
+    if (len) len.innerHTML = plLen(tracks);
+    if (sum && !sum.childElementCount) sum.innerHTML = plMostly(tracks);
+    if (L && S.pl?.editable && !L.removable) { L.removable = true; drawList(L, true); }
+    if (tracks.length) initRecs(pl.id);
+    if (tracks.length > 4) histItems().then(h => {
+      const box = $('#plSummary'); if (!box || !alive() || !h.length) return;
+      const uris = new Set(tracks.map(t => t.uri)), mine = h.filter(x => uris.has(x.uri));
+      if (mine.length) box.insertAdjacentHTML('beforeend', `<span class="pl-you">${new Set(mine.map(x => x.uri)).size} of these songs played ${mine.length.toLocaleString()} time${mine.length === 1 ? '' : 's'} · ${longDur(mine.reduce((t, x) => t + (x.ms || 200000), 0))}</span>`);
+    });
+  };
   try {
-    const items = await pageAll(`/playlists/${id}/items`, { limit: 50 }, 2500);
-    tracks = items.map(i => { const t = norm(i.item || i.track); if (t) t.added = i.added_at; return t; }).filter(Boolean);
+    await songList({ key: 'pl:' + id, path: `/playlists/${id}/items`, stamp: pl.snapshot_id, alive, show, done: filled });
   } catch (e) {
+    if (!alive()) return;
     // Not yours: Spotify won't list it to Amplite, so read it from Spotify's public playlist widget.
-    const h = e.status === 403 || e.status === 404 ? await hiddenTracks(id) : null;
-    if (h) { tracks = h.tracks; hidden = true; }
-    else note = e.status === 403 || e.status === 404
+    const no = e.status === 403 || e.status === 404, h = no ? await hiddenTracks(id) : null;
+    if (!alive()) return;
+    if (h) { show(h.tracks, 0, { hidden: true }); filled(h.tracks); return; }
+    show([], 0, { note: no
       ? 'Spotify only lets developer-mode apps list tracks for playlists you own or collaborate on, and its public player couldn’t list this one right now. Hit play — it will still play.'
-      : esc(e.message);
+      : esc(e.message) });
   }
-  if (!alive()) return;
-  S.hero = { context: pl.uri };
-  const editable = canEdit(pl) && !note && !hidden;
-  S.pl = { id: pl.id, uri: pl.uri, name: pl.name, editable, desc: stripHtml(pl.description || ''), public: !!pl.public, own: pl.owner?.id === S.me?.id, hidden };
-  let total = pl.items?.total ?? pl.tracks?.total ?? tracks.length;
-  if (hidden && !(total > 0)) total = tracks.length;
-  if (hidden && total > tracks.length) note = `Showing the first ${tracks.length} of ${total} songs (that’s all Spotify’s public player lists). Press play and the whole playlist plays.`;
-  el.innerHTML = hero({
-    image: img(pl.images), kind: pl.public === false ? 'Private playlist' : 'Playlist', title: pl.name, tools: tracks.length > 0,
-    pin: { type: 'playlist', id: pl.id, uri: pl.uri, name: pl.name, image: img(pl.images, 64) },
-    desc: stripHtml(pl.description), meta: `${esc(pl.owner?.display_name || '')} · <span id="plCount">${total}</span> songs${tracks.length ? `, ${longDur(tracks.reduce((s, t) => s + t.duration, 0))}` : ''}${tracks.some(t => t.added) ? ` · updated ${ago(Math.max(...tracks.filter(t => t.added).map(t => Date.parse(t.added))))}` : ''}`,
-    extra: editable ? `<button class="pin-btn" data-add-songs title="Add songs to this playlist">${svg('plus')}<span>Add songs</span></button>`
-      + (IS_APP ? `<button class="pin-btn" data-pl-more title="Add more songs like these: top songs from this playlist’s artists and similar ones">${svg('sparkle')}<span>More songs</span></button>` : '') : '',
-    extra2: (canEdit(pl) && pl.owner?.id === S.me?.id ? `<button class="pin-btn icon-only" data-edit-pl title="Rename, change description or delete">${svg('edit')}</button>` : '')
-      + (tracks.length ? `<button class="pin-btn icon-only" data-pl-tools title="Playlist tools">${svg('tools')}</button>` : ''),
-  }) + (tracks.length > 4 ? `<div class="pad pl-summary" id="plSummary">${plMostly(tracks)}</div>` : '') + `<div class="pad">${tracks.length ? trackTable(tracks, { context: pl.uri, removable: editable })
-    : editable ? `<div class="empty small"><p>This playlist is empty.</p><button class="pill-btn" data-add-songs>${svg('plus')} Add songs</button></div>` : ''}${note ? `<p class="note">${note}</p>` : ''}</div>`
-    + (tracks.length ? `<section class="recs pad" id="recs" data-pl="${esc(pl.id)}"></section>` : '');
-  if (S.pl.own && IS_APP) {
-    const ha = el.querySelector('.hero-art');
-    if (ha) { const w = document.createElement('div'); w.className = 'hero-art-wrap'; ha.replaceWith(w); w.append(ha); w.insertAdjacentHTML('beforeend', `<button class="cover-edit" data-cover-edit title="Change cover">${svg('edit')}<span>Change cover</span></button>`); }
-  }
-  initListTools();
-  if (hidden) fillHidden(tracks);
-  if (tracks.length) initRecs(pl.id);
-  if (tracks.length > 4) histItems().then(h => {
-    const box = $('#plSummary'); if (!box || !alive() || !h.length) return;
-    const uris = new Set(tracks.map(t => t.uri)), mine = h.filter(x => uris.has(x.uri));
-    if (mine.length) box.insertAdjacentHTML('beforeend', `<span class="pl-you">${new Set(mine.map(x => x.uri)).size} of these songs played ${mine.length.toLocaleString()} time${mine.length === 1 ? '' : 's'} · ${longDur(mine.reduce((t, x) => t + (x.ms || 200000), 0))}</span>`);
-  });
 }
 
 async function viewAlbum(el, id, alive) {
@@ -2995,15 +3153,8 @@ async function removeFromPlaylist(pid, uris) {
 }
 const setPlCount = n => { const c = $('#plCount'); if (c) c.textContent = n; };
 
-// Re-number the rows of the page's main list after one is added/removed, without re-rendering it
-// (keeps scroll position), and carry on filling rows that haven't been drawn yet.
-function renumberList() {
-  const L = S.lists[0], body = $('.tracks[data-list="0"] .tbody'); if (!L || !body) return;
-  const rows = body.querySelectorAll('.trow');
-  rows.forEach((r, i) => { r.dataset.idx = i; const n = r.querySelector('.tnum span'); if (n) n.textContent = i + 1; });
-  if (rows.length < L.tracks.length) { L.gen = (L.gen || 0) + 1; fillRows(0, rows.length); }
-  applyListFilter(); markPlaying();
-}
+// Redraws the page's main list after songs were added or removed (the scroll position stays).
+function renumberList() { const L = S.lists[0]; if (!L) return; refilter(L); drawList(L, true); }
 
 const removeRow = row => { const li = +row.closest('.tracks').dataset.list, t = S.lists[li]?.tracks[+row.dataset.idx]; if (t) removeTracks(li, [t]); };
 async function removeTracks(li, list) {
@@ -3014,7 +3165,6 @@ async function removeTracks(li, list) {
   const before = { orig: L.orig, tracks: L.tracks };
   const keep = x => !gone.has(x.uri);
   L.orig = L.orig.filter(keep); L.tracks = L.tracks === before.orig ? L.orig : L.tracks.filter(keep);
-  $(`.tracks[data-list="${li}"] .tbody`)?.querySelectorAll('.trow').forEach(r => { if (gone.has(r.dataset.uri)) r.remove(); });
   clearSel(); renumberList(); setPlCount(L.orig.length);
   try {
     for (let i = 0; i < uris.length; i += 100) await removeFromPlaylist(pl.id, uris.slice(i, i + 100));
@@ -3040,21 +3190,11 @@ async function undoRemove(pl, restore) {
 
 // After adding from the "Add songs" panel, show the song at the bottom of the open playlist right away.
 // Add one song to the end of a list that's on screen (any list on the page, not only the first).
-function appendToList(L, t) {
-  const body = $(`.tracks[data-list="${L.li}"] .tbody`); if (!body) return false;
-  const sorted = L.tracks !== L.orig;
-  L.orig = [...L.orig, t]; L.tracks = sorted ? [...L.tracks, t] : L.orig;
-  if (body.querySelectorAll('.trow').length === L.tracks.length - 1) body.insertAdjacentHTML('beforeend', trackRows([t], L, L.tracks.length - 1));
-  return true;
-}
+function appendToList(L, t) { if (!listBody(L)) return false; addToList(L, [t]); return true; }
 function appendToOpenList(t) {
-  const L = S.lists[0], body = $('.tracks[data-list="0"] .tbody');
-  if (!L || !body) return false;
-  const sorted = L.tracks !== L.orig;
-  L.orig = [...L.orig, t];
-  L.tracks = sorted ? [...L.tracks, t] : L.orig;
-  if (body.querySelectorAll('.trow').length === L.tracks.length - 1) body.insertAdjacentHTML('beforeend', trackRows([t], L, L.tracks.length - 1));
-  renumberList(); setPlCount(L.orig.length);
+  const L = S.lists[0];
+  if (!L || L.pending || !listBody(L)) return false;
+  addToList(L, [t]); setPlCount(L.orig.length);
   return true;
 }
 
@@ -3064,7 +3204,7 @@ async function addTracksTo(p, tracks) {
     const uris = tracks.map(t => t.uri);
     for (let i = 0; i < uris.length; i += 100) await addToPlaylist(p.id, uris.slice(i, i + 100));
     toast(tracks.length === 1 ? `Added to ${p.name}` : `Added ${tracks.length} songs to ${p.name}`);
-    if (S.pl?.id === p.id && S.pl.editable) { if (!tracks.every(t => appendToOpenList(t))) navigate('playlist', p.id, false); }
+    if (S.pl?.id === p.id && S.pl.editable) { const L = S.lists[0]; if (!L || L.pending || !listBody(L)) navigate('playlist', p.id, false); else { addToList(L, tracks); setPlCount(L.orig.length); } }
   } catch (err) { if (!needsEditPermission(err)) toast(`Couldn’t add: ${err.message}`); }
 }
 // Right-click → Add to playlist: a second menu listing the playlists you can edit.
@@ -3077,6 +3217,38 @@ function pickPlaylist(e, tracks) {
     { icon: 'plus', label: 'New playlist…', run: () => { S.pendingAdd = tracks; openPlDialog(null); } }, '-',
     ...lists.slice(0, 40).map(p => ({ icon: S.pl?.id === p.id ? 'check' : 'music', label: p.name, run: () => addTracksTo(p, tracks) })),
   ]), 0);
+}
+
+// Move songs inside your own playlist: `idx` (ascending) goes in front of position `to`.
+// Uses Spotify's own "move" request, so the dates songs were added stay as they are.
+let moving = Promise.resolve();
+function moveTracks(idx, to) {
+  const L = S.lists[0], pl = S.pl; if (!L?.removable || !pl?.editable || !idx.length) return;
+  if (L.tracks !== L.orig || L.show) return toast('Set Sort to “Custom order” and clear the filter to move songs around.');
+  if (L.holes) return toast('This playlist has songs Spotify no longer has, so songs can’t be moved here. Playlist tools → “Check for songs that won’t play” cleans that up.');
+  const picked = new Set(idx), old = L.orig;
+  let anchor = null; for (let i = to; i < old.length; i++) if (!picked.has(i)) { anchor = old[i]; break; }
+  const arr = old.slice(), ops = [], songs = idx.map(i => old[i]);
+  for (let k = 0; k < songs.length;) {
+    const start = arr.indexOf(songs[k]); let len = 1;
+    while (k + len < songs.length && arr[start + len] === songs[k + len]) len++;
+    const before = anchor ? arr.indexOf(anchor) : arr.length;
+    if (before < start || before > start + len) { ops.push({ start, len, before }); const run = arr.splice(start, len); arr.splice(before > start ? before - len : before, 0, ...run); }
+    k += len;
+  }
+  if (!ops.length) return;
+  const show = list => { if (S.lists[0] !== L) return; L.orig = L.tracks = list; clearSel(); drawList(L, true); };
+  const send = list => moving = moving.catch(() => {}).then(async () => {
+    try { for (const o of list) await api(`/playlists/${pl.id}/items`, { method: 'PUT', body: { range_start: o.start, range_length: o.len, insert_before: o.before } }); }
+    finally { playlistChanged(pl.id); }
+  });
+  const oops = e => { if (!needsEditPermission(e)) toast(`Couldn’t move: ${e.message}`); LISTS.delete('pl:' + pl.id); if (S.pl?.id === pl.id) navigate('playlist', pl.id, false); };
+  show(arr);
+  send(ops).then(() => toast(songs.length === 1 ? `Moved “${songs[0].name}”` : `Moved ${songs.length} songs`, { label: 'Undo', run: () => {
+    if (S.lists[0] === L && L.orig !== arr) return toast('The playlist changed since then, so this can’t be undone.');
+    show(old);
+    send(ops.slice().reverse().map(o => o.before > o.start ? { start: o.before - o.len, len: o.len, before: o.start } : { start: o.before, len: o.len, before: o.start + o.len })).catch(oops);
+  } })).catch(oops);
 }
 
 /* ---- selecting several songs (click, Ctrl+click, Shift+click, Ctrl+A) ---- */
@@ -3093,7 +3265,7 @@ function selectRow(row, e) {
   if (SEL.li !== li) { SEL.li = li; SEL.idx.clear(); SEL.anchor = null; }
   if (e.shiftKey && SEL.anchor != null) {
     // Range in what's on screen (respects sort + filter).
-    const vis = selRows(li).filter(r => !r.hidden).map(r => +r.dataset.idx);
+    const L = S.lists[li], vis = L.show || L.tracks.map((_, k) => k);
     const a = vis.indexOf(SEL.anchor), b = vis.indexOf(i);
     if (!(e.ctrlKey || e.metaKey)) SEL.idx.clear();
     if (a >= 0 && b >= 0) vis.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => SEL.idx.add(x));
@@ -3105,9 +3277,7 @@ function selectRow(row, e) {
 function selectAll() {
   if (!S.lists[0]) return false;
   SEL.li = 0; SEL.idx.clear();
-  const rows = selRows(0), filtered = !!($('#listFilter')?.value || '').trim();
-  if (filtered || rows.length >= S.lists[0].tracks.length) rows.filter(r => !r.hidden).forEach(r => SEL.idx.add(+r.dataset.idx));
-  else S.lists[0].tracks.forEach((_, i) => SEL.idx.add(i));
+  (S.lists[0].show || S.lists[0].tracks.map((_, i) => i)).forEach(i => SEL.idx.add(i));
   paintSel(); return true;
 }
 const selTracks = () => SEL.li == null ? [] : [...SEL.idx].sort((a, b) => a - b).map(i => S.lists[SEL.li]?.tracks[i]).filter(Boolean);
@@ -3122,7 +3292,11 @@ function dropTarget(el) {
   return p && canEdit(p) ? { el: it, p } : null;
 }
 function bindDrag() {
-  let dragging = null, ghost = null;
+  let dragging = null, ghost = null, dragLi = -1, dropRow = null;
+  const mark = (row, after) => {
+    if (dropRow && dropRow !== row) dropRow.classList.remove('drop-before', 'drop-after');
+    dropRow = row; row?.classList.toggle('drop-before', !after); row?.classList.toggle('drop-after', after);
+  };
   document.addEventListener('dragstart', e => {
     const row = e.target.closest?.('.trow');
     if (!row) {
@@ -3138,7 +3312,8 @@ function bindDrag() {
     const li = +row.closest('.tracks').dataset.list;
     if (!(SEL.li === li && SEL.idx.has(+row.dataset.idx))) selectRow(row, {});
     dragging = selTracks(); if (!dragging.length) return;
-    e.dataTransfer.effectAllowed = 'copyLink';
+    dragLi = li;
+    e.dataTransfer.effectAllowed = S.lists[li]?.removable ? 'all' : 'copyLink'; // your own playlist: songs can be moved too
     e.dataTransfer.setData(DRAG_TYPE, '1');
     const links = dragging.filter(t => t.id).map(t => 'https://open.spotify.com/track/' + t.id);
     e.dataTransfer.setData('text/plain', links.join('\n')); e.dataTransfer.setData('text/uri-list', links.join('\r\n'));
@@ -3148,10 +3323,21 @@ function bindDrag() {
     document.documentElement.classList.add('dragging-songs');
   });
   document.addEventListener('dragend', () => {
-    dragging = null; ghost?.remove(); ghost = null;
+    dragging = null; ghost?.remove(); ghost = null; mark(null);
     document.documentElement.classList.remove('dragging-songs');
+    drawListsSoon();
     $$('.drop-on').forEach(x => x.classList.remove('drop-on'));
   });
+  // Drop between two songs of your own playlist to move them there.
+  const view = $('#view'), spot = e => {
+    if (!dragging || dragLi !== 0 || !S.lists[0]?.removable || !S.pl?.editable) return null;
+    const row = e.target.closest?.('.trow'); if (!row || row.closest('.tracks')?.dataset.list !== '0') return null;
+    const b = row.getBoundingClientRect(), after = e.clientY > b.top + b.height / 2;
+    return { row, after, to: +row.dataset.idx + (after ? 1 : 0) };
+  };
+  view.addEventListener('dragover', e => { const t = spot(e); if (!t) return mark(null); e.preventDefault(); e.dataTransfer.dropEffect = 'move'; mark(t.row, t.after); });
+  view.addEventListener('dragleave', e => { if (!view.contains(e.relatedTarget)) mark(null); });
+  view.addEventListener('drop', e => { const t = spot(e); if (!t) return; e.preventDefault(); mark(null); moveTracks([...SEL.idx].sort((a, b) => a - b), t.to); });
   const side = $('.sidebar');
   side.addEventListener('dragover', e => {
     if (!dragging) return;
@@ -3240,7 +3426,7 @@ async function saveOrder() {
 async function addFromPlaylist(src) {
   const L = S.lists[0], pl = S.pl; if (!L || !pl?.editable) return;
   try {
-    const items = src.liked ? await pageAll('/me/tracks', { limit: 50 }, 2000) : await pageAll(`/playlists/${src.id}/items`, { limit: 50 }, 2500);
+    const items = src.liked ? await pageAll('/me/tracks', { limit: 50 }, MAX_SONGS) : await pageAll(`/playlists/${src.id}/items`, { limit: 50 }, MAX_SONGS);
     const have = new Set(L.orig.map(t => t.uri));
     const add = items.map(i => norm(i.item || i.track)).filter(t => t && !isLocalFile(t.uri) && !have.has(t.uri) && !have.has(t.uri) && have.add(t.uri));
     if (!add.length) return toast(`Everything in ${src.name} is already here.`);
@@ -4167,11 +4353,11 @@ function bindCtx() {
         return showCtx(e, many);
       }
       const items = [
-        { icon: 'play', label: 'Play', run: () => playRow(row) },
+        { icon: 'play', label: 'Play', run: () => playFrom(L, t) },
         { icon: 'queue', label: 'Add to queue', run: () => addToQueue(t.uri) },
         { icon: 'listadd', label: 'Add to playlist…', run: () => pickPlaylist(e, [t]) },
       ];
-      if (L.removable && S.pl?.editable) items.push({ icon: 'minus', label: 'Remove from this playlist', run: () => removeRow(row) });
+      if (L.removable && S.pl?.editable) items.push({ icon: 'minus', label: 'Remove from this playlist', run: () => removeTracks(li, [t]) });
       items.push('-');
       if (t.album?.id) items.push({ icon: 'disc', label: 'Go to album', run: () => navigate('album', t.album.id) });
       if (t.artists?.[0]?.id) items.push({ icon: 'user', label: `Go to ${t.artists[0].name}`, run: () => navigate('artist', t.artists[0].id) });
@@ -4855,6 +5041,7 @@ function quickCommands() {
     page('Home', 'home', 'home'), page('Liked Songs', 'liked', 'heart', ['saved', 'favorites']), page('Playlists', 'playlists', 'playlists'), page('Library', 'library', 'library', ['albums', 'following']),
     page('New releases', 'releases', 'bell'), page('Discover Mix', 'discover', 'sparkle'), page('Stats', 'stats', 'chart', ['history', 'top artists']), page('Timeline', 'timeline', 'clock'), page('Friends', 'friends', 'user'), page('Search', 'search', 'search'),
     ...(now ? [cmd(S.now.paused ? 'Play' : 'Pause', S.now.paused ? 'play' : 'pause', togglePlay), cmd('Next song', 'next', next, ['skip']), cmd('Previous song', 'prev', prev, ['back']),
+      ...(S.lists[0] && $('#listSort') ? [cmd('Go to the playing song', 'target', jumpToPlaying, ['jump', 'current song'])] : []),
       cmd('Full screen', 'expand', openFull)] : []),
     cmd('Lyrics', 'mic', () => D.tab !== 'lyrics' && openDrawer('lyrics')), cmd('Queue', 'queue', () => D.tab !== 'queue' && openDrawer('queue')), cmd('Mini amp', 'amp', toggleAmp),
     ...[15, 30, 60].map(m => cmd(`Sleep in ${m === 60 ? '1 hour' : m + ' minutes'}`, 'moon', () => setSleep(m), ['timer', 'sleep timer'])),
@@ -4922,6 +5109,7 @@ function onKey(e) {
   else if (e.key.toLowerCase() === 'l' && !e.ctrlKey && !e.metaKey && !e.altKey && !S.ampWin) openDrawer('lyrics');
   else if (e.key.toLowerCase() === 'i' && !e.ctrlKey && !e.metaKey && !e.altKey && !S.ampWin) openDrawer('info');
   else if (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey && !S.ampWin) openFull();
+  else if (e.key.toLowerCase() === 'j' && !e.ctrlKey && !e.metaKey && !e.altKey && !S.ampWin) jumpToPlaying();
   else if (e.key === '/' && !S.ampWin) { e.preventDefault(); navigate('search'); }
 }
 
@@ -4975,16 +5163,18 @@ function bind() {
     if (play) { e.stopPropagation(); playContext(play.dataset.play); return; }
     if (e.target.closest('[data-hero-play]')) { playHero(); return; }
     if (e.target.closest('[data-pin-toggle]')) { togglePin(S.heroPin); return; }
+    if (e.target.closest('[data-jump-now]')) { jumpToPlaying(); return; }
     if (e.target.closest('[data-hero-shuffle]')) { shufflePlay(); return; }
-    if (e.target.closest('[data-add-songs]')) { openAddSongs(); return; }
-    if (e.target.closest('[data-pl-more]')) { openTopUp(); return; }
+    if (e.target.closest('[data-add-songs]')) { whenListed(openAddSongs); return; }
+    if (e.target.closest('[data-pl-more]')) { whenListed(openTopUp); return; }
     if (e.target.closest('[data-recs-refresh]')) { const id = $('#recs')?.dataset.pl; if (id) loadRecs(id); return; }
     const rb = e.target.closest('[data-rec-add], [data-rec-play], [data-rec-queue]');
     if (rb) { recAction(rb); return; }
-    if (e.target.closest('[data-edit-pl]')) { openPlDialog(S.pl); return; }
-    if (e.target.closest('[data-cover-edit]')) { openCoverMaker(); return; }
-    const pt = e.target.closest('[data-pl-tools]'); if (pt) { playlistTools(e, pt); return; }
+    if (e.target.closest('[data-edit-pl]')) { whenListed(() => openPlDialog(S.pl)); return; }
+    if (e.target.closest('[data-cover-edit]')) { whenListed(openCoverMaker); return; }
+    const pt = e.target.closest('[data-pl-tools]'); if (pt) { whenListed(() => playlistTools(e, pt)); return; }
     const rm = e.target.closest('[data-rm]');
+    if (e.target.closest('[data-nav-again]')) { LISTS.clear(); navigate(S.cur.name, S.cur.arg, false); return; }
     if (rm) { e.stopPropagation(); removeRow(rm.closest('.trow')); return; }
     const num = e.target.closest('.tnum');
     if (num) { playRow(num.closest('.trow')); return; }
@@ -5226,7 +5416,7 @@ function settingsHTML() {
       + grp('Spotify app', `<div class="set-row"><div class="lbl">${ownClientId() ? `Your own app (…${esc(clientId().slice(-6))})` : 'Built-in app'}<small>The Spotify developer app Amplite signs in through. Use your own so you don’t need to be on anyone else’s user list.</small></div><button class="btn ctl" id="cidChange">Change</button></div>`)
       + (IS_APP ? grp('Backup', `<div class="set-row"><div class="lbl">Back up and restore<small>Your listening history, folders, pins, looks and settings in one file, for a new PC or just in case. Your Spotify and Last.fm sign-ins aren’t in it.</small></div><span class="row-btns"><button class="btn ctl" id="bkRestore">Restore…</button><button class="btn ctl" id="bkSave">Back up…</button></span></div>`) : '')
       + (IS_APP ? grp('Updates', `<div class="set-row"><div class="lbl">Check for updates<small>Amplite also checks automatically</small></div><button class="btn ctl" id="aboutUpd">Check now</button></div>`) : '')
-      + grp('Keyboard shortcuts', [['Space', 'Play / pause'], ['Ctrl + ← / →', 'Previous / next'], ['M', 'Mini amp'], ['Ctrl + K', 'Quick search'], ['/', 'Search'], ['Ctrl + B', 'Collapse sidebar'], ['Ctrl + ,', 'Settings'], ['Esc', 'Close settings']]
+      + grp('Keyboard shortcuts', [['Space', 'Play / pause'], ['Ctrl + ← / →', 'Previous / next'], ['M', 'Mini amp'], ['Ctrl + K', 'Quick search'], ['/', 'Search'], ['J', 'Go to the playing song in a list'], ['Ctrl + B', 'Collapse sidebar'], ['Ctrl + ,', 'Settings'], ['Esc', 'Close settings']]
         .map(([k, t]) => `<div class="set-row"><div class="lbl">${t}</div><kbd>${k}</kbd></div>`).join('')),
   };
 }
@@ -5659,6 +5849,7 @@ async function boot() {
   poll();
   schedulePoll();
   bindPrefetch();
+  new ResizeObserver(drawListsSoon).observe($('#view'));
   setInterval(tickBar, 250);
   startViz();
 }

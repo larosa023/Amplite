@@ -12,6 +12,12 @@ const host = (os.hostname() || 'PC').replace(/\.local$/i, '').slice(0, 24);
 const DEVICE_NAME = `Amplite (${host})`;
 const redact = l => l.replace(/(code|state|code_challenge|access_token|token)=[^&\s]+/gi, '$1=…');
 
+// The engine reads this file while we write it. The text is always the same length and goes over the old one,
+// so the engine never finds the file empty (which could make it miss a volume change).
+function writeInPlace(file, text) {
+  let fd; try { fd = fs.openSync(file, 'r+'); } catch { fs.writeFileSync(file, text); return; }
+  try { if (fs.fstatSync(fd).size > text.length) fs.ftruncateSync(fd, text.length); fs.writeSync(fd, text, 0); } finally { fs.closeSync(fd); }
+}
 class Engine {
   constructor(send) {
     this.send = send;          // (state) => void, forwards status to the UI
@@ -57,7 +63,7 @@ class Engine {
   setVolume(v) {
     v = Math.max(0, Math.min(100, Number(v))); if (!Number.isFinite(v)) return;
     this.volume = v;
-    try { fs.mkdirSync(path.dirname(this.volFile), { recursive: true }); fs.writeFileSync(this.volFile, (v / 100).toFixed(4) + '\n'); } catch (e) { this.log('volume write failed: ' + e.message); }
+    try { fs.mkdirSync(path.dirname(this.volFile), { recursive: true }); writeInPlace(this.volFile, (v / 100).toFixed(4) + '\n'); } catch (e) { this.log('volume write failed: ' + e.message); }
   }
   get eqFile() { return path.join(app.getPath('userData'), 'engine', 'eq.txt'); }
   // Writes the EQ settings the patched engine re-reads live (see patches/librespot-amplite.patch).
