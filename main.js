@@ -455,6 +455,30 @@ ipcMain.handle('save-text', async (_e, { name, text, kind } = {}) => {
   fs.writeFileSync(r.filePath, text, 'utf8'); shell.showItemInFolder(r.filePath);
   return { ok: true, path: r.filePath };
 });
+// Backup and restore (see backup.js). Opening a backup only reads it; nothing changes until the page says "apply".
+let openedBackup = null;
+ipcMain.handle('backup', async (_e, action, settings) => {
+  const backup = require('./backup'), filters = [{ name: 'Amplite backup', extensions: ['ampbackup'] }], dir = app.getPath('userData');
+  try {
+    if (action === 'save') {
+      const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const r = await dialog.showSaveDialog(mainWin, { title: 'Back up Amplite', defaultPath: path.join(app.getPath('documents'), `Amplite backup ${day}.ampbackup`), filters });
+      if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+      const p = backup.pack(dir, settings, app.getVersion());
+      backup.writeSafe(r.filePath, p.data); shell.showItemInFolder(r.filePath);
+      return { ok: true, plays: p.plays };
+    }
+    if (action === 'open') {
+      openedBackup = null;
+      const r = await dialog.showOpenDialog(mainWin, { title: 'Restore a backup', defaultPath: app.getPath('documents'), filters, properties: ['openFile'] });
+      if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+      openedBackup = backup.unpack(fs.readFileSync(r.filePaths[0]));
+      return { ok: true, at: openedBackup.at, version: openedBackup.version, plays: openedBackup.history.length, settings: openedBackup.settings };
+    }
+    if (action === 'apply' && openedBackup) { const added = backup.restoreHistory(dir, openedBackup); openedBackup = null; return { ok: true, added }; }
+  } catch (e) { return { ok: false, error: e.code ? `Windows wouldn’t allow it (${e.code}).` : e.message }; }
+  return { ok: false };
+});
 ipcMain.handle('share-image', async (_e, { dataUrl, action, name } = {}) => {
   if (!/^data:image\/png;base64,/.test(dataUrl || '')) return { ok: false };
   const img = nativeImage.createFromDataURL(dataUrl);

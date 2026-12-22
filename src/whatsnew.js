@@ -1,6 +1,14 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.34.0': [
+    ['Quick search: press Ctrl + K anywhere in Amplite, type a song, artist, playlist or page, and press Enter to play it or go there. Ctrl + Enter adds a song to the queue'],
+    ['Sleep timer: the moon button next to the volume. Pick 15 minutes, 30 minutes, 1 hour or the end of this song. The music fades out and pauses, and your volume is back to normal next time'],
+    ['Backup and restore, in Settings → About: your listening history, folders, pins, looks and settings in one file. Sign-ins aren’t in it'],
+    ['Playlist folders in the sidebar: right-click a playlist → Move to folder, or drag it onto one. They’re kept on this PC, because Spotify doesn’t share its own folders with other apps'],
+    ['Fixed: Amplite could sign you out if it started before your internet was up, or if Spotify was slow to answer. Now you stay signed in and it keeps trying until it gets through'],
+    ['If something crashes, Amplite saves a report on this PC by itself so it can be fixed. Nothing is sent anywhere'],
+  ],
   '1.33.2': [
     ['The ⋯ button on a playlist works again. Its menu opened and closed again in the same click, so nothing seemed to happen. Now it opens under the button, a second click or Esc closes it, and it works from the keyboard too'],
   ],

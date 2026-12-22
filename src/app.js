@@ -117,7 +117,7 @@ const ICONS = {
   disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', playlists: '<path d="M3 6h13M3 11h13M3 16h8"/><path d="M20 6v10.5"/><circle cx="17.5" cy="16.5" r="2.5"/>', chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', library: '<path d="M4 4v16M9 4v16"/><path d="m14 4.5 5 15"/>', sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>', phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>', tools: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>', share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>', edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', minus: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
-  check: '<path d="m5 12.5 4.5 4.5L19 7"/>', folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', folderadd: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/>', listadd: '<path d="M3 6h12M3 12h12M3 18h7M18 13v8M14 17h8"/>',
+  moon: '<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/>', check: '<path d="m5 12.5 4.5 4.5L19 7"/>', folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>', folderadd: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/>', listadd: '<path d="M3 6h12M3 12h12M3 18h7M18 13v8M14 17h8"/>',
 };
 const svg = n => {
   const v = ICONS[n];
@@ -165,7 +165,7 @@ async function tokenRequest(params) {
     body: new URLSearchParams({ client_id: clientId(), ...params }),
   });
   const t = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(t.error_description || `Spotify login failed (${r.status})`);
+  if (!r.ok) throw Object.assign(new Error(t.error_description || `Spotify login failed (${r.status})`), { status: r.status, signedOut: r.status === 400 || r.status === 401 });
   const prev = store.get('token') || {};
   const tok = { access_token: t.access_token, refresh_token: t.refresh_token || prev.refresh_token, expires_at: Date.now() + (t.expires_in - 60) * 1000, scope: t.scope || prev.scope || '' };
   store.set('token', tok);
@@ -468,7 +468,8 @@ async function poll() {
     else S.lastGood = null;
     // Volume changed on another device / in the Spotify app.
     const vp = d.device?.volume_percent;
-    if (d.device?.name && d.device.name === S.engine?.name) {
+    if (S.fading) {} // the sleep timer is fading out: Spotify's level isn't one you picked
+    else if (d.device?.name && d.device.name === S.engine?.name) {
       // Amplite's engine keeps Spotify's volume at 100% and does the real volume itself. If something
       // else (your phone) moved Spotify's volume for it, take that as the new level and reset Spotify's to 100%.
       if (vp != null && vp < 99 && Date.now() - (S.engVolFix || 0) > 5000) {
@@ -757,6 +758,7 @@ const fail = e => {
 };
 
 async function startPlayback(body) {
+  SLEEP?.awake();
   activate();
   S.ampShuf = null; // a new list: Amplite's own shuffle (below) no longer applies
   S.lastPlay = { body, t: Date.now() }; acted();
@@ -833,6 +835,7 @@ function playUris(uris, idx = 0) {
 }
 
 async function resume() {
+  SLEEP?.awake();
   if (!S.now) return toast('Pick something to play first.');
   if (isLocal()) return S.player.resume();
   acted({ paused: false }); S.now.position = pos(); S.now.paused = false; S.now.ts = performance.now(); updatePlayerUI();
@@ -1001,6 +1004,40 @@ function setVolume(v) {
   if (S.now?.source === 'remote' && !onEngineDev()) { volWant = Math.round(v * 100); pushVolume(); }
   syncVolume();
 }
+
+/* ---------------- sleep timer ---------------- */
+// The fade works on top of your volume and never changes the saved one (f: 1 = normal, 0 = silent).
+let SLEEP = null, fadeSentAt = 0;
+function fadeLevel(f) {
+  const v = S.volume * f; S.fading = f < 1; S.volAt = Date.now();
+  if (isLocal()) { try { S.player.setVolume(v)?.catch?.(() => {}); } catch {} return; }
+  if (IS_APP && S.engine) window.amplite.engineVolume?.(v * 100);
+  // Other devices go through Spotify, which limits requests: about one step a second is enough.
+  if (S.now?.source === 'remote' && !onEngineDev() && (f === 1 || f === 0 || Date.now() - fadeSentAt > 1000)) { fadeSentAt = Date.now(); volWant = Math.round(v * 100); pushVolume(); }
+}
+function renderSleep(left) {
+  const b = $('#sleepBtn'); if (!b) return;
+  b.classList.toggle('on', !!left); b.querySelector('.sleep-left').textContent = left || '';
+  b.title = !left ? 'Sleep timer' : left === 'Song' ? 'Sleep timer: stops when this song ends' : `Sleep timer: ${left} left`;
+}
+async function sleepTimer() {
+  return SLEEP ||= (await import('./sleep.js')).makeSleep({ S, pos, pause, toast, level: fadeLevel, onChange: renderSleep });
+}
+async function setSleep(what) {
+  const t = await sleepTimer();
+  if (what === 'off') { t.off(); toast('Sleep timer off.'); }
+  else if (what === 'song') toast(t.song() ? 'The music stops when this song ends.' : 'Play something first.');
+  else if (what === 'more') { t.more(15); toast('15 more minutes.'); }
+  else toast(`The music fades out and pauses in ${t.minutes(what)} minutes.`);
+}
+async function sleepMenu(e) {
+  const b = $('#sleepBtn'), t = await sleepTimer();
+  showCtx(e, [
+    ...[15, 30, 60].map(m => ({ icon: 'clock', label: m === 60 ? '1 hour' : `${m} minutes`, run: () => setSleep(m) })),
+    { icon: 'music', label: 'End of this song', run: () => setSleep('song') },
+    ...(t.on ? ['-', ...(t.kind === 'time' ? [{ icon: 'plus', label: 'Add 15 minutes', run: () => setSleep('more') }] : []), { icon: 'x', label: 'Turn off', run: () => setSleep('off') }] : []),
+  ], b);
+}
 async function playHere() {
   activate();
   const dev = await target();
@@ -1093,6 +1130,7 @@ function updatePlayerUI() {
     dev.classList.remove('hidden');
     dev.textContent = `On ${n.device}${canHere ? ' · Play here' : ''}`;
     dev.disabled = !canHere;
+    dev.title = dev.textContent;
   } else dev.classList.add('hidden');
   const kb = $('#ampKbps', ampEl); if (kb) kb.textContent = onEngine && useEngine() ? String(S.engine.streamKbps || S.engine.bitrate) : (n?.source === 'sdk' ? '256' : '---');
   const aa = A.art; if (aa && (n?.album?.image || '') !== aa.getAttribute('src')) aa.setAttribute('src', n?.album?.image || '');
@@ -4798,8 +4836,69 @@ function drawAmp() {
 }
 
 /* ---------------- events ---------------- */
+// Quick search (Ctrl+K): loaded the first time it's used.
+let QUICK = null;
+async function openQuick() {
+  if (S.ampWin || !S.me) return;
+  if (QUICK?.close()) return;
+  closeSettings();
+  if (overlayOpen()) return;
+  QUICK ||= await import('./quick.js');
+  if (!QUICK.isOpen()) QUICK.open({ S, store, esc, svg, img, searchApi, playUris, playContext, addToQueue, navigate, commands: quickCommands });
+}
+function quickCommands() {
+  const page = (title, name, icon, also) => ({ title, sub: 'Page', icon, page: true, act: 'Open', also, run: () => navigate(name) });
+  const cmd = (title, icon, run, also, sub = 'Command') => ({ title, sub, icon, act: 'Do it', also, run });
+  const set = (title, tab, also) => cmd(title, 'gear', () => openSettings(tab), ['settings', ...also], 'Settings');
+  const now = !!S.now;
+  return [
+    page('Home', 'home', 'home'), page('Liked Songs', 'liked', 'heart', ['saved', 'favorites']), page('Playlists', 'playlists', 'playlists'), page('Library', 'library', 'library', ['albums', 'following']),
+    page('New releases', 'releases', 'bell'), page('Discover Mix', 'discover', 'sparkle'), page('Stats', 'stats', 'chart', ['history', 'top artists']), page('Timeline', 'timeline', 'clock'), page('Friends', 'friends', 'user'), page('Search', 'search', 'search'),
+    ...(now ? [cmd(S.now.paused ? 'Play' : 'Pause', S.now.paused ? 'play' : 'pause', togglePlay), cmd('Next song', 'next', next, ['skip']), cmd('Previous song', 'prev', prev, ['back']),
+      cmd('Full screen', 'expand', openFull)] : []),
+    cmd('Lyrics', 'mic', () => D.tab !== 'lyrics' && openDrawer('lyrics')), cmd('Queue', 'queue', () => D.tab !== 'queue' && openDrawer('queue')), cmd('Mini amp', 'amp', toggleAmp),
+    ...[15, 30, 60].map(m => cmd(`Sleep in ${m === 60 ? '1 hour' : m + ' minutes'}`, 'moon', () => setSleep(m), ['timer', 'sleep timer'])),
+    ...(now ? [cmd('Sleep at the end of this song', 'moon', () => setSleep('song'), ['timer', 'end of song'])] : []),
+    ...(SLEEP?.on ? [cmd('Turn off the sleep timer', 'moon', () => setSleep('off'), ['timer', 'sleep'])] : []),
+    set('Settings', 'general', ['options', 'preferences']), set('Mini amp settings', 'amp', ['skins']), set('Audio settings', 'audio', ['equalizer', 'eq', 'quality']), set('Connections', 'connect', ['last.fm', 'discord', 'phone remote']), set('Backup and restore', 'about', ['export', 'import']), set('Keyboard shortcuts', 'about', ['hotkeys']),
+  ];
+}
+
+/* ---------------- backup and restore ---------------- */
+// backup.js in the main process picks which of these settings go in the file (never sign-ins).
+async function saveBackup() {
+  const all = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('amplite:')) all[k.slice(8)] = localStorage.getItem(k); }
+  delete all.token; delete all.verifier;
+  const r = await window.amplite.backup('save', all);
+  if (r?.ok) toast(`Backup saved with ${r.plays.toLocaleString()} plays and all your settings.`); else if (!r?.canceled) toast(r?.error || 'Couldn’t save the backup.');
+}
+async function restoreBackup() {
+  const r = await window.amplite.backup('open');
+  if (!r?.ok) { if (!r?.canceled) toast(r?.error || 'Couldn’t open that backup.'); return; }
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'restoreBox';
+  m.innerHTML = `<div class="modal-card pl-card" role="dialog" aria-modal="true" aria-label="Restore this backup?"><h3>Restore this backup?</h3>
+    <p class="muted">Made ${r.at ? esc(new Date(r.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : 'earlier'}${r.version ? ` with Amplite ${esc(r.version)}` : ''}, with ${r.plays.toLocaleString()} plays.</p>
+    <p class="muted">Its folders, pins, look and settings replace the ones you have now. Its listening history is added to yours without doubles. You stay signed in, and Amplite reloads.</p>
+    <div class="restore-foot"><button class="btn" data-r="no">Cancel</button><button class="btn primary" data-r="yes">Restore</button></div></div>`;
+  const close = () => { m.remove(); document.removeEventListener('keydown', key, true); };
+  const key = e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  document.addEventListener('keydown', key, true);
+  m.onclick = async e => {
+    const b = e.target.closest('[data-r]'); if (e.target === m || b?.dataset.r === 'no') return close();
+    if (!b) return; b.disabled = true;
+    const done = await window.amplite.backup('apply');
+    if (!done?.ok) { close(); toast(done?.error || 'Couldn’t restore the backup. Nothing was changed.'); return; }
+    for (const [k, v] of Object.entries(r.settings)) { try { localStorage.setItem('amplite:' + k, v); } catch {} }
+    try { sessionStorage.setItem('restored', String(done.added)); } catch {}
+    location.reload();
+  };
+  document.body.append(m); m.querySelector('[data-r="yes"]').focus();
+}
+
 function onKey(e) {
   const tag = e.target?.tagName;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openQuick(); return; }
+  if (e.key === 'Escape' && QUICK?.close()) return;
   if (e.key === 'Escape' && plDialogOpen()) { closePlDialog(); return; }
   if (e.key === 'Escape' && AS.open) { closeAddSongs(); return; }
   if ((tag === 'INPUT' && e.target.type !== 'range') || tag === 'TEXTAREA') return;
@@ -4844,6 +4943,7 @@ function bind() {
   $('#ampBtn').onclick = toggleAmp;
   $('#fullBtn').onclick = openFull;
   $('#deviceBtn').onclick = playHere;
+  $('#sleepBtn').onclick = sleepMenu;
   $('#muteBtn').onclick = () => setVolume(S.volume > 0 ? 0 : S.lastVol || 0.5);
 
   const seekBar = $('#seek');
@@ -5124,8 +5224,9 @@ function settingsHTML() {
         ${IS_APP ? `<div class="set-row"><div class="lbl">Crash reports<small>Saved on this PC by themselves when something breaks. Nothing is sent anywhere, and no passwords or tokens are in them.</small></div><span class="row-btns"><button class="btn ctl" id="crashCopy">Copy latest</button><button class="btn ctl" id="crashOpen">Open folder</button></span></div>` : ''}
         <div class="set-row"><div class="lbl">What’s new<small>The changes in recent updates</small></div><button class="btn ctl" id="aboutNew">Show</button></div>`)
       + grp('Spotify app', `<div class="set-row"><div class="lbl">${ownClientId() ? `Your own app (…${esc(clientId().slice(-6))})` : 'Built-in app'}<small>The Spotify developer app Amplite signs in through. Use your own so you don’t need to be on anyone else’s user list.</small></div><button class="btn ctl" id="cidChange">Change</button></div>`)
+      + (IS_APP ? grp('Backup', `<div class="set-row"><div class="lbl">Back up and restore<small>Your listening history, folders, pins, looks and settings in one file, for a new PC or just in case. Your Spotify and Last.fm sign-ins aren’t in it.</small></div><span class="row-btns"><button class="btn ctl" id="bkRestore">Restore…</button><button class="btn ctl" id="bkSave">Back up…</button></span></div>`) : '')
       + (IS_APP ? grp('Updates', `<div class="set-row"><div class="lbl">Check for updates<small>Amplite also checks automatically</small></div><button class="btn ctl" id="aboutUpd">Check now</button></div>`) : '')
-      + grp('Keyboard shortcuts', [['Space', 'Play / pause'], ['Ctrl + ← / →', 'Previous / next'], ['M', 'Mini amp'], ['/', 'Search'], ['Ctrl + B', 'Collapse sidebar'], ['Ctrl + ,', 'Settings'], ['Esc', 'Close settings']]
+      + grp('Keyboard shortcuts', [['Space', 'Play / pause'], ['Ctrl + ← / →', 'Previous / next'], ['M', 'Mini amp'], ['Ctrl + K', 'Quick search'], ['/', 'Search'], ['Ctrl + B', 'Collapse sidebar'], ['Ctrl + ,', 'Settings'], ['Esc', 'Close settings']]
         .map(([k, t]) => `<div class="set-row"><div class="lbl">${t}</div><kbd>${k}</kbd></div>`).join('')),
   };
 }
@@ -5301,6 +5402,8 @@ function bindSettings(root) {
     if (e.target.closest('#engDiag')) { copyDiagnostics(); return; }
     if (e.target.closest('#engDiagSave')) { saveDiagnostics(); return; }
     if (e.target.closest('#aboutDiag')) { saveDiagnostics(); return; }
+    if (e.target.closest('#bkSave')) { saveBackup(); return; }
+    if (e.target.closest('#bkRestore')) { restoreBackup(); return; }
     if (e.target.closest('#crashOpen')) { window.amplite.crash('open'); return; }
     if (e.target.closest('#crashCopy')) { window.amplite.crash('copy').then(ok => toast(ok ? 'Latest crash report copied.' : 'No crash reports yet.')); return; }
     if (e.target.closest('#aboutNew')) { closeSettings(); whatsNew(true); return; }
@@ -5493,6 +5596,7 @@ async function boot() {
     $('.amp-hint').textContent = '';
     initUpdates();
     initCrashReports();
+    try { const n = sessionStorage.getItem('restored'); if (n !== null) { sessionStorage.removeItem('restored'); setTimeout(() => toast(`Backup restored${+n ? `, with ${(+n).toLocaleString()} plays added to your history` : ''}.`), 1200); } } catch {}
   }
   $$('[data-i]').forEach(el => el.insertAdjacentHTML('afterbegin', svg(el.dataset.i)));
   $$('[data-logo]').forEach(el => { el.innerHTML = LOGO; });
@@ -5510,17 +5614,26 @@ async function boot() {
   try { await handleCallback(); } catch (e) { return showLogin(e.message); }
   if (!store.get('token')) return showLogin();
 
-  try { S.me = await api('/me'); }
-  catch (e) {
-    if (e.status === 403) {
-      store.del('token');
-      return showLogin(ownClientId()
-        ? 'Spotify blocked this account. Check that your email is added under User Management in your app on the developer dashboard, and that you have Premium.'
-        : 'This Spotify account isn’t on the built-in app’s user list. Set up your own Spotify app below (free, about 5 minutes) and you’re in.', true);
+  // Only sign out when Spotify really says so. No internet yet (right after the PC starts), a slow answer
+  // or a Spotify hiccup keeps you signed in, and Amplite tries again until it gets through.
+  for (let n = 0; ; n++) {
+    try { S.me = await api('/me'); break; }
+    catch (e) {
+      if (e.status === 403) {
+        store.del('token');
+        return showLogin(ownClientId()
+          ? 'Spotify blocked this account. Check that your email is added under User Management in your app on the developer dashboard, and that you have Premium.'
+          : 'This Spotify account isn’t on the built-in app’s user list. Set up your own Spotify app below (free, about 5 minutes) and you’re in.', true);
+      }
+      if (!store.get('token')) return showLogin();
+      if (e.signedOut || e.status === 401) { store.del('token'); return showLogin(e.message); }
+      if (n) showLogin('Can’t reach Spotify right now. You’re still signed in, and Amplite keeps trying.'); // the first retry is quiet
+      const wait = Math.max(Math.min(30000, 1500 * 2 ** n), Math.min(120, e.retryAfter || 0) * 1000);
+      await new Promise(res => { const go = () => { clearTimeout(t); removeEventListener('online', go); res(); }, t = setTimeout(go, wait); addEventListener('online', go); });
+      if (!store.get('token')) return showLogin(); // you switched Spotify apps meanwhile
     }
-    store.del('token');
-    return showLogin(e.message === 'Not logged in' ? '' : e.message);
   }
+  $('#loginErr').classList.add('hidden');
 
   $('#login').classList.add('hidden');
   $('#app').classList.remove('hidden');

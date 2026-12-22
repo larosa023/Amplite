@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('amplite', {
   onDeskLyricsStyle: cb => ipcRenderer.on('dl-style', (_e, s) => cb(s)),
   imageData: url => ipcRenderer.invoke('image-data', url),
   shareImage: o => ipcRenderer.invoke('share-image', o),
+  backup: (action, settings) => ipcRenderer.invoke('backup', action, settings),
   saveText: o => ipcRenderer.invoke('save-text', o),
   remote: action => ipcRenderer.invoke('remote', action),
   ollama: (action, args) => ipcRenderer.invoke('ollama', action, args),
