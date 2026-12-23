@@ -538,11 +538,10 @@ html[data-look="glass"] #npBg::after{ content:''; position:absolute; inset:0; ba
 html[data-look="glass"] body{ background:radial-gradient(900px 600px at 15% 0%, color-mix(in srgb, var(--a2) 30%, transparent), transparent 60%), radial-gradient(800px 600px at 100% 100%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%), var(--bg); }
 html[data-look="glass"] .app > *:not(#npBg){ position:relative; z-index:1; }
 /* the player floats over the bottom of the page, so the page scrolls under the glass */
-html[data-look="glass"] .app{ gap:14px; padding:14px; grid-template-rows:minmax(0,1fr); }
+html[data-look="glass"] .app{ gap:14px; padding:14px; grid-template-rows:minmax(0,1fr) auto; }
 html[data-look="glass"] .sidebar{ grid-row:1; grid-column:1; }
-html[data-look="glass"] .main{ grid-row:1; grid-column:2; background:transparent; border-radius:30px; }
-html[data-look="glass"] .player{ grid-row:1; grid-column:1 / -1; align-self:end; z-index:6; margin:0 6px 4px; }
-html[data-look="glass"] .side-scroll{ padding-bottom:92px; }
+html[data-look="glass"] .main{ grid-row:1 / -1; grid-column:2; background:transparent; border-radius:30px; }
+html[data-look="glass"] .player{ grid-row:2; grid-column:1 / -1; z-index:6; margin:0; } /* the page scrolls behind it; the sidebar ends above it */
 html[data-look="glass"] .view{ padding-bottom:128px; }
 /* what scrolls up blurs and fades under the floating buttons, like the edge of a glass toolbar */
 html[data-look="glass"] .topbar::before{ content:''; position:absolute; inset:0 0 -26px; z-index:-1; pointer-events:none; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); background:linear-gradient(180deg, color-mix(in srgb, var(--bg) 55%, transparent), transparent); -webkit-mask-image:linear-gradient(180deg, #000 45%, transparent); mask-image:linear-gradient(180deg, #000 45%, transparent); }
