@@ -5307,7 +5307,7 @@ const ACCENTS = ['#1ed760', '#7c9cff', '#ff5c8a', '#ffb000', '#2ec4b6', '#bd93f9
 function onAccent(hex) {
   const n = parseInt(hex.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
   const L = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-  return 0.2126 * L(r) + 0.7152 * L(g) + 0.0722 * L(b) > 0.4 ? '#000000' : '#ffffff';
+  return 0.2126 * L(r) + 0.7152 * L(g) + 0.0722 * L(b) > 0.3 ? '#000000' : '#ffffff'; // white only where it's at least 3:1
 }
 function applyAccent() {
   const a = CFG.ui.accent, docs = [document, S.ampWin?.document].filter(Boolean);

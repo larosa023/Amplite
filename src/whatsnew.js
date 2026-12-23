@@ -1,6 +1,10 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.36.1': [
+    ['The on/off switches in Settings are easy to read in every look and color. With a white highlight color, the knob used to disappear'],
+    ['Icons and text on pale highlight colors are dark now, so they stand out'],
+  ],
   '1.36.0': [
     ['New animations from the animation hub: play turns into pause, the heart fills up and glows, and mute draws its slash'],
     ['The album or playlist cover you click grows into its page'],
