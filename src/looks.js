@@ -1,3 +1,4 @@
+import { playPause } from './motion.js';
 // Looks: whole-app redesigns. Each look restyles everything (type, shapes, sidebar, player, cards; see
 // looks.css), comes with its own color palettes, and puts a signature section at the top of Home.
 // "stock" is Amplite's own look, where the regular themes apply.
@@ -201,7 +202,7 @@ export function homeHero(id, X) {
   const { esc, svg, greet, first, st } = X, albums = X.albums || [], pls = X.playlists || [];
   const A = st.topArtists, Sg = st.topSongs, month = new Date().toLocaleDateString([], { month: 'long' });
   const btn = (act, icon, label, cls = '', np = '') => `<button class="lk-btn ${cls}" data-lk="${act}" ${np ? `data-np="${np}"` : ''} aria-label="${label}" title="${label}">${svg(icon)}</button>`;
-  const playBtn = cls => `<button class="lk-btn lk-play ${cls || ''}" data-lk="play" data-np="play" aria-label="Play or pause" title="Play / pause">${svg('play')}<span class="lk-pause">${svg('pause')}</span></button>`;
+  const playBtn = cls => `<button class="lk-btn lk-play ${cls || ''}" data-lk="play" data-np="play" aria-label="Play or pause" title="Play / pause">${playPause()}</button>`;
   const ctl = (cls = '', extra = false) => `<div class="lk-ctl ${cls}">${extra ? btn('shuffle', 'shuffle', 'Shuffle', 'lk-tog', 'shuffle') : ''}${btn('prev', 'prev', 'Previous')}${playBtn()}${btn('next', 'next', 'Next')}${extra ? btn('like', 'heart', 'Save to Liked Songs', 'lk-tog lk-like', 'like') : ''}</div>`;
   const art = cls => `<div class="lk-art ${cls || ''}"><img data-np="art" alt=""><span class="lk-art-ph">${svg('music')}</span></div>`;
   const npText = (k = 'Now playing') => `<span class="lk-kick">${esc(k)}</span><b class="lk-title" data-np="title"></b><span class="lk-artist" data-np="artist"></span>`;

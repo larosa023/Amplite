@@ -1,4 +1,5 @@
 import { glassDrop } from './glassdrop.js';
+import { BARS, dropCover, flipIn, heart, joinPlaylist, landCover, pill, playPause, rememberCover, reorder, speaker } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -127,6 +128,13 @@ const svg = n => {
 };
 const setIcon = (el, n) => {
   if (el.dataset.cur === n) return;
+  // Play/pause and the speaker change shape instead of swapping pictures.
+  const pp = n === 'play' || n === 'pause', spk = n === 'mute' || n === 'volume';
+  if (pp || spk) {
+    const on = n === 'pause' || n === 'mute', ic = el.querySelector(pp ? '.pp' : '.spk'); el.dataset.cur = n;
+    if (ic) ic.classList.toggle('on', on); else { el.querySelector('svg')?.remove(); el.insertAdjacentHTML('afterbegin', pp ? playPause(on) : speaker(on)); }
+    return;
+  }
   el.dataset.cur = n; el.querySelector('svg')?.remove(); el.insertAdjacentHTML('afterbegin', svg(n));
 };
 const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--accent)"/><g fill="var(--on-accent)"><rect x="7.5" y="14" width="3.2" height="10" rx="1.6"/><rect x="14.4" y="8" width="3.2" height="16" rx="1.6"/><rect x="21.3" y="11" width="3.2" height="13" rx="1.6"/></g></svg>`;
@@ -917,7 +925,7 @@ async function toggleShuffle() {
   if (S.ampShuf || S.now.noShuffle) return ampShuffle(!S.ampShuf);
   const v = !S.now.shuffle, was = S.now.shuffle;
   acted({ shuffle: v }); S.now.shuffle = v; updatePlayerUI();
-  try { await api('/me/player/shuffle', { method: 'PUT', query: { state: v } }); }
+  try { await api('/me/player/shuffle', { method: 'PUT', query: { state: v } }); if (D.tab === 'queue') setTimeout(renderQueue, 500); }
   catch (e) {
     S.opt = null; S.now.shuffle = was; updatePlayerUI();
     if (e.status === 403 && e.reason !== 'PREMIUM_REQUIRED') return ampShuffle(v);
@@ -980,6 +988,7 @@ async function ampShuffle(on) {
       await replayHere({ uris: [n.uri, ...orig.slice(orig.indexOf(n.uri) + 1)].slice(0, 100), offset: { position: 0 }, position_ms: at });
       S.ampShuf = null;
     }
+    if (D.tab === 'queue') setTimeout(renderQueue, 500);
   } catch (e) { S.opt = null; n.shuffle = !on; updatePlayerUI(); fail(e); }
 }
 async function cycleRepeat() {
@@ -1095,6 +1104,7 @@ async function toggleLike() {
   const uri = S.now?.uri; if (!uri) return;
   const was = S.liked, method = was ? 'DELETE' : 'PUT';
   S.liked = !was; renderLike();
+  if (!was) $$('#likeBtn, #fsLike, .lk-like').forEach(heart);
   try {
     try { await api('/me/library', { method, query: { uris: uri } }); }
     catch (e) { if (e.status !== 404 && e.status !== 405) throw e; await api('/me/tracks', { method, query: { ids: uri.split(':')[2] } }); }
@@ -1147,6 +1157,7 @@ function updatePlayerUI() {
   art.onclick = n?.album?.id ? () => navigate('album', n.album.id) : null;
   art.style.cursor = n?.album?.id ? 'pointer' : '';
   setIcon($('#playBtn'), n && !n.paused ? 'pause' : 'play');
+  document.documentElement.classList.toggle('is-playing', !!n && !n.paused);
   $('#shufBtn').classList.toggle('on', !!n?.shuffle);
   $('#repBtn').classList.toggle('on', !!n?.repeat);
   $('#repBtn').classList.toggle('one', n?.repeat === 2);
@@ -1205,7 +1216,7 @@ function markPlaying() {
   if (mainHidden()) { S.markDirty = true; return; } // done when the window is shown again
   S.markDirty = false;
   const uri = S.now?.uri;
-  for (const r of document.querySelectorAll('.trow')) { const on = !!uri && r.dataset.uri === uri; if (on !== r.classList.contains('playing')) r.classList.toggle('playing', on); }
+  for (const r of document.querySelectorAll('.trow')) { const on = !!uri && r.dataset.uri === uri; if (on === r.classList.contains('playing')) continue; r.classList.toggle('playing', on); r.querySelector('.eq')?.remove(); if (on) r.querySelector('.tnum span')?.insertAdjacentHTML('afterend', BARS); }
 }
 const TB = {};
 function tickBar() {
@@ -1364,7 +1375,8 @@ async function navigate(name, arg = '', push = true) {
   if (push && S.cur && !(S.cur.name === name && S.cur.arg === arg)) { S.back.push(S.cur); S.fwd = []; }
   const restore = push ? 0 : (S.restoreScroll || 0); S.restoreScroll = 0;
   S.cur = { name, arg };
-  $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+  dropCover();
+  pill($('.nav'), '.nav-item.active', () => $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === name)));
   $$('.pl-item').forEach(b => b.classList.toggle('active', name === 'playlist' && b.dataset.id === arg));
   markFolderActive();
   $('#searchWrap').classList.toggle('hidden', name !== 'search');
@@ -1421,7 +1433,7 @@ function trackRow(t, i, { showAlbum, showArt, removable, li }) {
   if (!t) return `<div class="trow-ph" aria-hidden="true"><i></i><b></b></div>`; // still loading
   const cls = `${t.playable ? '' : ' dim'}${li != null && SEL.li === li && SEL.idx.has(i) ? ' sel' : ''}${S.now?.uri === t.uri ? ' playing' : ''}`;
   return `<div class="trow${cls}" draggable="true" data-idx="${i}" data-uri="${esc(t.uri)}">
-      <div class="tnum"><span>${i + 1}</span>${svg('play')}</div>
+      <div class="tnum"><span>${i + 1}</span>${S.now?.uri === t.uri ? BARS : ''}${svg('play')}</div>
       <div class="tmain">${showArt && t.album?.image ? `<img src="${esc(t.album.image)}" alt="" loading="lazy" decoding="async">` : ''}
         <div class="ttext"><div class="tname">${esc(t.name)}</div><div class="tartist">${artistLinks(t.artists)}</div></div></div>
       ${showAlbum ? `<div class="talbum">${t.album?.id ? `<a data-open="album:${esc(t.album.id)}">${esc(t.album.name)}</a>` : esc(t.album?.name || '')}</div>` : ''}
@@ -1657,6 +1669,7 @@ function initListTools() {
 }
 
 function hero({ image, art, round, kind, title, desc, meta, pin, tools, extra, extra2 }) {
+  landCover($('#view')); // the cover you clicked grows into this one
   S.heroPin = pin || null;
   return `<header class="hero">
     ${art || (image ? `<img class="hero-art ${round ? 'round' : ''}" src="${esc(image)}" alt="">` : `<div class="hero-art ph">${svg('music')}</div>`)}
@@ -3023,6 +3036,7 @@ function openDrawer(tab) {
   $$('.drawer-tabs [data-dtab]').forEach(b => b.classList.toggle('on', b.dataset.dtab === tab));
   $('#queueBtn').classList.toggle('on', tab === 'queue'); $('#lyricsBtn').classList.toggle('on', tab === 'lyrics'); $('#infoBtn')?.classList.toggle('on', tab === 'info');
   $('#deskLyricsBtn')?.classList.toggle('hidden', tab !== 'lyrics');
+  if (tab !== 'queue') $('#drawerBody').dataset.tab = tab;
   tab === 'queue' ? renderQueue() : tab === 'info' ? renderInfo() : renderLyrics();
 }
 function closeDrawer() {
@@ -3091,21 +3105,25 @@ async function renderInfo() {
     if (nx.length) box.innerHTML = `<h4>Up next</h4>${nx.map(t => qRow(t, false)).join('')}`;
   }).catch(() => {});
 }
-const qRow = (t, now) => `<div class="q-row ${now ? 'now' : ''}" ${t.album?.id ? `data-open="album:${esc(t.album.id)}"` : ''}>
+const qRow = (t, now) => `<div class="q-row ${now ? 'now' : ''}" data-uri="${esc(t.uri)}" ${t.album?.id ? `data-open="album:${esc(t.album.id)}"` : ''}>
   ${img(t.album?.images || t.images, 64) ? `<img src="${esc(img(t.album?.images || t.images, 64))}" alt="" loading="lazy" decoding="async">` : `<div class="ph">${svg('music')}</div>`}
   <div class="q-text"><div class="q-name">${esc(t.name)}</div><div class="q-artist">${esc((t.artists || []).map(a => a.name).join(', ') || t.show?.name || '')}</div></div>
   <span class="q-dur">${fmt(t.duration_ms)}</span></div>`;
 async function renderQueue() {
   const body = $('#drawerBody');
-  body.innerHTML = '<div class="loading small"><span></span><span></span><span></span></div>';
+  // Already showing the queue: keep it until the new one is here, then let the songs slide to their new places.
+  if (!body.querySelector('.q-row') || body.dataset.tab !== 'queue') body.innerHTML = '<div class="loading small"><span></span><span></span><span></span></div>';
+  body.dataset.tab = 'queue';
   try {
     const d = await api('/me/player/queue');
     if (D.tab !== 'queue') return;
+    const slide = reorder(body, '.q-row');
     const nowT = d?.currently_playing, next = (d?.queue || []).filter(Boolean);
     body.innerHTML = nowT
       ? `<h4>Now playing</h4>${qRow(nowT, true)}<h4>Next up</h4>${next.length ? next.slice(0, 50).map(t => qRow(t)).join('') : '<p class="muted small-note">Nothing queued.</p>'}
          <p class="muted small-note">Right-click any song → <b>Add to queue</b>. Spotify doesn’t let apps reorder or remove queued songs.</p>`
       : '<p class="muted small-note">Start playing something to see what’s up next.</p>';
+    slide();
   } catch (e) { body.innerHTML = `<p class="muted small-note">Couldn’t load the queue (${esc(e.message)}).</p>`; }
 }
 async function addManyToQueue(tracks) {
@@ -3203,6 +3221,7 @@ async function addTracksTo(p, tracks) {
   try {
     const uris = tracks.map(t => t.uri);
     for (let i = 0; i < uris.length; i += 100) await addToPlaylist(p.id, uris.slice(i, i + 100));
+    joinPlaylist(p.id, tracks[0]?.album?.image, tracks.length);
     toast(tracks.length === 1 ? `Added to ${p.name}` : `Added ${tracks.length} songs to ${p.name}`);
     if (S.pl?.id === p.id && S.pl.editable) { const L = S.lists[0]; if (!L || L.pending || !listBody(L)) navigate('playlist', p.id, false); else { addToList(L, tracks); setPlCount(L.orig.length); } }
   } catch (err) { if (!needsEditPermission(err)) toast(`Couldn’t add: ${err.message}`); }
@@ -3215,7 +3234,7 @@ function pickPlaylist(e, tracks) {
   // Next tick: the click that chose "Add to playlist…" would otherwise close this menu straight away.
   setTimeout(() => showCtx(e, [
     { icon: 'plus', label: 'New playlist…', run: () => { S.pendingAdd = tracks; openPlDialog(null); } }, '-',
-    ...lists.slice(0, 40).map(p => ({ icon: S.pl?.id === p.id ? 'check' : 'music', label: p.name, run: () => addTracksTo(p, tracks) })),
+    ...lists.map(p => ({ icon: S.pl?.id === p.id ? 'check' : 'music', label: p.name, run: () => addTracksTo(p, tracks) })),
   ]), 0);
 }
 
@@ -3452,7 +3471,7 @@ function playlistTools(e, btn) {
     items.push({ icon: 'check', label: L.tracks === L.orig ? 'Save sort order (pick a sort first)' : `Save this order (${SORTS[$('#listSort')?.value]?.[0] || 'sorted'})`, run: saveOrder });
     items.push({ icon: 'listadd', label: 'Add songs from another playlist…', run: () => setTimeout(() => btn.isConnected && showCtx(e, [
       { icon: 'heart', label: 'Liked Songs', run: () => addFromPlaylist({ liked: true, name: 'Liked Songs' }) },
-      ...(others.length ? ['-'] : []), ...others.slice(0, 40).map(p => ({ icon: 'music', label: p.name, run: () => addFromPlaylist(p) })),
+      ...(others.length ? ['-'] : []), ...others.map(p => ({ icon: 'music', label: p.name, run: () => addFromPlaylist(p) })),
     ], btn), 0) });
     items.push('-');
   }
@@ -4243,8 +4262,7 @@ function fsLyric(i) {
 function fsState() {
   if (!FS.open) return;
   const n = S.now;
-  const pb = $('#fsPlay'); const want = n && !n.paused ? 'pause' : 'play';
-  if (pb.dataset.s !== want) { pb.dataset.s = want; pb.innerHTML = svg(want); }
+  setIcon($('#fsPlay'), n && !n.paused ? 'pause' : 'play');
   const lb = $('#fsLike'), liked = !!S.liked;
   if (lb.dataset.s !== String(liked)) { lb.dataset.s = String(liked); if (!lb.firstChild) lb.innerHTML = svg('heart'); lb.classList.toggle('liked', liked); lb.title = liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'; }
   FS.el.classList.toggle('paused', !n || !!n.paused);
@@ -4315,15 +4333,15 @@ function showCtx(e, items, anchor = null) {
   m._items = items;
   // The same click goes on to the window, where any click closes the menu; this one mustn't.
   m._from = e; m._anchor = anchor;
-  m.classList.remove('hidden');
+  m.classList.remove('hidden'); m.scrollTop = 0; // long menus scroll (see .ctx-menu)
   const r = m.getBoundingClientRect();
   if (anchor) {
     const a = anchor.getBoundingClientRect();
     m.style.left = Math.max(8, Math.min(a.right - r.width, innerWidth - r.width - 8)) + 'px';
     m.style.top = (a.bottom + 6 + r.height <= innerHeight - 8 ? a.bottom + 6 : Math.max(8, a.top - r.height - 6)) + 'px';
   } else {
-    m.style.left = Math.min(e.clientX, innerWidth - r.width - 8) + 'px';
-    m.style.top = Math.min(e.clientY, innerHeight - r.height - 8) + 'px';
+    m.style.left = Math.max(8, Math.min(e.clientX, innerWidth - r.width - 8)) + 'px';
+    m.style.top = Math.max(8, Math.min(e.clientY, innerHeight - r.height - 8)) + 'px';
   }
 }
 const ctxOpenFor = el => !$('#ctxMenu').classList.contains('hidden') && $('#ctxMenu')._anchor === el;
@@ -5140,7 +5158,7 @@ function bind() {
   $('#vol').oninput = e => setVolume(e.target.value / 100);
 
   // Theme + user popovers
-  $('#themeBtn').onclick = e => { e.stopPropagation(); $('#themePanel').classList.toggle('hidden'); $('#userMenu').classList.add('hidden'); };
+  $('#themeBtn').onclick = e => { e.stopPropagation(); if (!$('#themePanel').classList.toggle('hidden')) flipIn($$('#lookList .look-opt')); $('#userMenu').classList.add('hidden'); };
   $('#userBtn').onclick = e => { e.stopPropagation(); $('#userMenu').classList.toggle('hidden'); $('#themePanel').classList.add('hidden'); };
   $('#themeList').onclick = themeClick;
   $('#lookList').onclick = lookClick;
@@ -5179,7 +5197,7 @@ function bind() {
     const num = e.target.closest('.tnum');
     if (num) { playRow(num.closest('.trow')); return; }
     const open = e.target.closest('[data-open]');
-    if (open) { const i = open.dataset.open.indexOf(':'); navigate(open.dataset.open.slice(0, i), open.dataset.open.slice(i + 1)); return; }
+    if (open) { if (/^(album|playlist):/.test(open.dataset.open)) rememberCover(open); const i = open.dataset.open.indexOf(':'); navigate(open.dataset.open.slice(0, i), open.dataset.open.slice(i + 1)); return; }
     const row = e.target.closest('.trow');
     if (row) { selectRow(row, e); return; }
     if (e.target.closest('#view') && !e.target.closest('button, input, select, a, .ctx-menu')) clearSel();
@@ -5531,7 +5549,7 @@ async function lastfmConnect() {
 }
 
 function showTab(tab) {
-  $$('#setTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  pill($('#setTabs'), 'button.active', () => $$('#setTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab)));
   $$('.set-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === tab));
   previewAmp(tab === 'amp');
   if (tab === 'audio') renderEngine();
@@ -5571,7 +5589,7 @@ function bindSettings(root) {
   });
   root.addEventListener('click', e => {
     const segBtn = e.target.closest('.seg button');
-    if (segBtn) { const s = segBtn.parentElement; setK(s.dataset.k, s.dataset.type === 'num' ? +segBtn.dataset.v : segBtn.dataset.v); return; }
+    if (segBtn) { const s = segBtn.parentElement; pill(s, 'button.on', () => setK(s.dataset.k, s.dataset.type === 'num' ? +segBtn.dataset.v : segBtn.dataset.v)); return; }
     const skin = e.target.closest('.skin');
     if (skin) {
       // Picking "Custom" starts from whatever skin was showing, so it's easy to tweak.

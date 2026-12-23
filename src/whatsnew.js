@@ -1,6 +1,16 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.36.0': [
+    ['New animations from the animation hub: play turns into pause, the heart fills up and glows, and mute draws its slash'],
+    ['The album or playlist cover you click grows into its page'],
+    ['Adding a song to a playlist sends its cover flying into the sidebar, with a +1'],
+    ['Shuffling with the queue open slides the songs to their new places'],
+    ['The highlight glides between pages and settings, little bars move next to the song that’s playing, and the looks flip in when you open the picker'],
+    ['They’re off in lite mode, and when Windows is set to show fewer animations'],
+    ['Fixed: with lots of playlists, the “Add to playlist” menu ran off the top of the screen. It scrolls now, and lists every playlist instead of the first 40'],
+    ['Fixed: the big Liked Songs cover was dark instead of colored'],
+  ],
   '1.35.0': [
     ['Much faster: Liked Songs and big playlists open right away and fill in as they load, instead of waiting for every song. Only the rows you can see are kept in memory, so even thousands of songs scroll smoothly'],
     ['Liked Songs and playlists now show up to 10,000 songs. Before, Liked Songs stopped at 2,000 and playlists at 2,500'],

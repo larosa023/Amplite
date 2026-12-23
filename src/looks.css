@@ -46,9 +46,6 @@ html[data-look] .hero h1, html[data-look] .lib-head h1, html[data-look] .view h2
 .lk-btn:hover{ transform:scale(1.06); }
 .lk-play{ background:var(--accent); color:var(--on-accent) !important; width:56px; height:56px; }
 .lk-play.big{ width:64px; height:64px; }
-.lk-play .lk-pause{ display:none; }
-.lk-play.on > .ic{ display:none; }
-.lk-play.on .lk-pause{ display:grid; }
 .lk-ctl{ display:flex; align-items:center; gap:10px; }
 .lk-tbtn{ height:44px; padding:0 18px; border-radius:22px; border:1px solid color-mix(in srgb, var(--text) 22%, transparent); font-weight:600; font-size:14px; display:inline-flex; align-items:center; gap:8px; }
 .lk-tbtn:hover{ background:color-mix(in srgb, var(--text) 8%, transparent); }
