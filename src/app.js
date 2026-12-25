@@ -1,5 +1,5 @@
 import { glassDrop } from './glassdrop.js';
-import { BARS, dropCover, flipIn, heart, joinPlaylist, landCover, pill, playPause, rememberCover, reorder, speaker } from './motion.js';
+import { BARS, dropCover, flipIn, heading, heart, joinPlaylist, landCover, pill, playPause, rememberCover, reorder, rollIn, sing, singTime, slideArt, speaker, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -897,13 +897,13 @@ function noteSkip() {
 }
 async function next() {
   if (S.now?.source === 'saved') { await playSaved(); await sleep(900); } else noteSkip();
-  S.userSkipAt = Date.now();
+  S.userSkipAt = Date.now(); heading(1);
   if (isLocal()) return S.player.nextTrack();
   acted(); try { await api('/me/player/next', { method: 'POST' }); pollBurst(); } catch (e) { fail(e); }
 }
 async function prev() {
   if (S.now?.source === 'saved') return seek(0).then(playSaved);
-  S.userSkipAt = Date.now();
+  S.userSkipAt = Date.now(); heading(-1);
   if (isLocal()) return S.player.previousTrack();
   acted(); try { await api('/me/player/previous', { method: 'POST' }); pollBurst(); } catch (e) { fail(e); }
 }
@@ -1148,11 +1148,13 @@ function updatePlayerUI() {
   if ($('#npArtist')._h !== aHtml) { $('#npArtist')._h = aHtml; $('#npArtist').innerHTML = aHtml; }
   const art = $('#npArt');
   if ((n?.album?.image || '') !== art.getAttribute('src')) {
-    // cover crossfades in once the new image has loaded
-    art.classList.add('np-art-out');
-    art.onload = art.onerror = () => art.classList.remove('np-art-out');
-    art.setAttribute('src', n?.album?.image || '');
-    if (!n?.album?.image) art.classList.remove('np-art-out');
+    // the cover slides over (or fades in) once the new image has loaded
+    if (!slideArt(art, n?.album?.image || '')) {
+      art.classList.add('np-art-out');
+      art.onload = art.onerror = () => art.classList.remove('np-art-out');
+      art.setAttribute('src', n?.album?.image || '');
+      if (!n?.album?.image) art.classList.remove('np-art-out');
+    }
   }
   art.onclick = n?.album?.id ? () => navigate('album', n.album.id) : null;
   art.style.cursor = n?.album?.id ? 'pointer' : '';
@@ -4103,6 +4105,11 @@ async function renderLyrics() {
   else if (L?.instrumental) body.innerHTML = '<p class="muted small-note">♪ Instrumental</p>';
   else body.innerHTML = '<p class="muted small-note">No lyrics found for this song.</p>';
 }
+// Scrolls only the panel. scrollIntoView also moves everything around it, which pushed the whole app up a little.
+function centerIn(box, el) {
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  box.scrollTo({ top: box.scrollTop + r.top - b.top - (box.clientHeight - r.height) / 2, behavior: CFG.ui.lite ? 'auto' : 'smooth' });
+}
 // Highlights the current line (drawer) and feeds the mini amp's lyric display.
 function tickLyrics(force) {
   if (!D.lines.length || S.now?.id !== D.cur) { S.lyricLine = ''; return; }
@@ -4110,12 +4117,15 @@ function tickLyrics(force) {
   let i = D.lines.length - 1; while (i >= 0 && D.lines[i].t > p) i--;
   S.lyricLine = i >= 0 ? D.lines[i].text : '';
   if (FS.open) fsLyric(i);
+  const l = D.lines[i], fill = (slot, el) => sing(slot, l?.text ? el : null, l && singTime(l.text, (D.lines[i + 1]?.t ?? S.now.duration) - l.t), l ? p - l.t : 0, S.now.paused);
+  if (FS.open) fill('full', $('#fsLines.synced p.on'));
+  if (D.tab === 'lyrics' && i === D.active && !force) fill('panel', $('#drawerBody .lyrics p.on'));
   if (i === D.active && !force) return;
   D.active = i;
   if (D.tab !== 'lyrics') return;
   $$('#drawerBody .lyrics p.on').forEach(x => x.classList.remove('on'));
   const el = $(`#drawerBody [data-li="${i}"]`);
-  if (el) { el.classList.add('on'); el.scrollIntoView({ block: 'center', behavior: CFG.ui.lite ? 'auto' : 'smooth' }); }
+  if (el) { el.classList.add('on'); fill('panel', el); centerIn($('#drawerBody'), el); }
 }
 // Keeps lyrics in step with the song for whichever view wants them.
 async function syncLyricsForTrack() {
@@ -4209,7 +4219,7 @@ function fsTrack() {
   if (id === FS.id) return;
   FS.id = id; FS.active = -2;
   const art = bigArt(n?.album?.image);
-  const im = $('#fsArt'); if (im.getAttribute('src') !== art) { im.classList.remove('in'); if (art) im.src = art; else im.removeAttribute('src'); }
+  const im = $('#fsArt'); if (im.getAttribute('src') !== art && !slideArt(im, art, 100)) { im.classList.remove('in'); if (art) im.src = art; else im.removeAttribute('src'); }
   if (art !== FS.art) {
     FS.art = art; FS.bgFlip ^= 1;
     const layers = FS.el.querySelectorAll('.fs-bg i');
@@ -4518,7 +4528,7 @@ function applyLook(id, pal, { save = true } = {}) {
   themeToShell();
   renderLooks();
   lookNp(true);
-  if (S.cur?.name === 'home') lookHome(() => S.cur?.name === 'home');
+  if (S.cur?.name === 'home') return lookHome(() => S.cur?.name === 'home');
 }
 function renderLooks() {
   const cur = S.lookId || 'stock', l = lookById(cur), pi = lookPal(cur);
@@ -4530,8 +4540,8 @@ function renderLooks() {
   $('#settings')?.classList.toggle('look-on', cur !== 'stock');
 }
 function lookClick(e) {
-  const p = e.target.closest('[data-look-pal]'); if (p) { applyLook(S.lookId, +p.dataset.lookPal); return true; }
-  const b = e.target.closest('.look-opt[data-look]'); if (b) { applyLook(b.dataset.look); return true; }
+  const p = e.target.closest('[data-look-pal]'); if (p) { if (!p.classList.contains('active')) wipe(e, () => applyLook(S.lookId, +p.dataset.lookPal)); return true; }
+  const b = e.target.closest('.look-opt[data-look]'); if (b) { if (!b.classList.contains('active')) wipe(e, () => applyLook(b.dataset.look)); return true; }
   return false;
 }
 // Now-playing info for the look's Home section (and the album art the looks glow with).
@@ -4605,15 +4615,15 @@ function npBg(url) {
   const glass = !!url && glassOn(), wn = S.lookId === 'glass' ? 40 : 12, key = (glass ? 'w' + wn + ':' : '') + (url || '');
   const [a, b] = bg.children, on = a.classList.contains('on') ? a : b, off = on === a ? b : a;
   if ((on.dataset.u || '') === key) return;
-  const swap = img => { if (bg.dataset.want !== key) return; off.dataset.u = key; off.classList.toggle('wash', img.startsWith('data:')); off.style.backgroundImage = img ? `url("${img.replace(/"/g, '%22')}")` : 'none'; off.classList.add('on'); on.classList.remove('on'); };
+  const swap = img => { if (bg.dataset.want !== key) return; off.dataset.u = key; off.classList.toggle('wash', img.startsWith('data:')); off.style.backgroundImage = img ? `url("${img.replace(/"/g, '%22')}")` : 'none'; off.classList.add('on'); on.classList.remove('on'); if (img && bg.dataset.url && bg.dataset.url !== url && glassOn()) wash(bg, img); bg.dataset.url = url || ''; };
   bg.dataset.want = key;
   if (!url) return swap('');
-  if (glass) { const go = () => washOf(url, wn).then(w => swap(w || url)); return void (WASH.has(wn + '|' + url) || !('requestIdleCallback' in window) ? go() : requestIdleCallback(go, { timeout: 1200 })); }
+  if (glass) { const go = () => washOf(url, wn).then(w => swap(w || url)); return void (WASH.has(wn + '|' + url) || !('requestIdleCallback' in window) ? go() : requestIdleCallback(go, { timeout: 400 })); }
   const im = new Image(); im.onload = im.onerror = () => swap(url); im.src = url;
 }
 // The two songs before this one: from this session, or else from your play history.
 function lookPrev() {
-  const cur = S.now?.uri, out = [...LK.prev];
+  const cur = S.now?.uri, out = LK.prev.filter(x => x.uri !== cur); // after Previous, the song before is the one playing
   for (let i = (HC.items?.length || 0) - 1; i >= 0 && out.length < 2; i--) {
     const r = HC.items[i];
     if (!r?.uri || r.uri === cur || !/\.scdn\.co\//.test(r.image || '') || out.some(x => x.uri === r.uri)) continue;
@@ -4633,7 +4643,14 @@ function lookTick() {
   const n = S.now, d = n?.duration || 0, p = pos();
   let line = '', next = '';
   if (LK.lines.length && LK.lyrId === n?.id) { let i = LK.lines.length - 1; while (i >= 0 && LK.lines[i].t > p + 150) i--; line = LK.lines[i]?.text || (i >= 0 ? '♪' : ''); next = LK.lines[i + 1]?.text || ''; }
+  const l1 = box.querySelector('.lk-l1'), was = l1?.textContent;
   paintTick(box, { p, d, line, next });
+  if (l1 && LK.lines.length) {
+    const i = LK.lines.findLastIndex(l => l.t <= p + 150), l = LK.lines[i];
+    if (line && line !== was) rollIn([l1, box.querySelector('.lk-l2')]);
+    if (LK.lyrAt !== i) { LK.lyrAt = i; sing('look'); } // the same words can be sung twice in a row
+    sing('look', l?.text ? l1 : null, l && singTime(l.text, (LK.lines[i + 1]?.t ?? d) - l.t), l ? p + 150 - l.t : 0, n?.paused);
+  }
   const ck = box.querySelector('[data-rw="clock"]'); if (ck) { const v = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); if (ck.textContent !== v) ck.textContent = v; }
 }
 // Rewind: when a song finishes it joins today's timeline without redrawing the whole section.
@@ -4766,11 +4783,11 @@ async function themeMaker(id) {
   const m = await import('./thememaker.js');
   m.openThemeMaker({ store, esc, svg, toast, deriveTheme, themeCss, setThemeStyle, applyTheme, renderThemes, customThemes, FONTS, THEME_KEYS, current: () => S.themeId, saveText: IS_APP ? window.amplite.saveText : null }, id);
 }
-function themeClick(e) {
+function themeClick(e, after = () => {}) {
   const ed = e.target.closest('[data-theme-edit]'); if (ed) { e.stopPropagation(); themeMaker(ed.dataset.themeEdit); return true; }
   if (e.target.closest('[data-theme-new]')) { themeMaker(null); return true; }
   if (e.target.closest('[data-theme-import]')) { import('./thememaker.js').then(m => m.importTheme({ store, toast, applyTheme, renderThemes, THEME_KEYS })); return true; }
-  const b = e.target.closest('.theme-opt[data-theme]'); if (b) { if (S.lookId && S.lookId !== 'stock') applyLook('stock'); applyTheme(b.dataset.theme); return true; }
+  const b = e.target.closest('.theme-opt[data-theme]'); if (b) { wipe(e, () => { const h = S.lookId && S.lookId !== 'stock' ? applyLook('stock') : null; applyTheme(b.dataset.theme); after(); return h; }); return true; }
   return false;
 }
 
@@ -5599,8 +5616,8 @@ function bindSettings(root) {
       setK('amp.skin', skin.dataset.skin); return;
     }
     const ac = e.target.closest('[data-accent]');
-    if (ac) { setK('ui.accent', ac.dataset.accent); applyAmp(); return; }
-    if (e.target.closest('#setThemes') && themeClick(e)) { syncControls(); applyAmp(); return; }
+    if (ac) { wipe(e, () => { setK('ui.accent', ac.dataset.accent); applyAmp(); }); return; }
+    if (e.target.closest('#setThemes') && themeClick(e, () => { syncControls(); applyAmp(); })) return;
     if (e.target.closest('#setLooks') && lookClick(e)) return;
     if (e.target.closest('#ampReset')) { CFG.amp = clone(AMP_DEFAULTS); store.set('cfg', CFG); applyAmp(); syncControls(); toast('Mini amp reset'); return; }
     if (e.target.closest('#engRestart')) { window.amplite.engineRestart(); toast('Restarting audio engine…'); return; }

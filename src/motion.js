@@ -105,3 +105,75 @@ export function flipIn(cards) {
   if (calm()) return;
   [...cards].forEach((x, i) => x.animate([{ transform: 'perspective(500px) rotateY(95deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, delay: i * 45, easing: 'cubic-bezier(.3,1.4,.4,1)', fill: 'backwards' }));
 }
+
+// lyric-roll: the line being sung fills with color, left to right, and across wrapped lines.
+// `at` is how far into the line the song is; calling again with the same element only keeps it in time.
+const singing = new Map(); // slot -> { el, a }
+export function sing(slot, el, dur, at, paused) {
+  const s = singing.get(slot);
+  if (s && (s.el !== el || !el?.isConnected || calm())) { s.a.cancel(); s.el.classList.remove('mo-sing'); singing.delete(slot); }
+  if (!el || calm() || !(dur > 0)) return;
+  let a = singing.get(slot)?.a;
+  if (!a) {
+    if (!el.firstElementChild) { const w = document.createElement('span'); w.textContent = el.textContent; el.replaceChildren(w); }
+    el.classList.add('mo-sing');
+    a = el.firstElementChild.animate([{ backgroundPosition: '100% 0' }, { backgroundPosition: '0% 0' }], { duration: dur, fill: 'both', easing: `steps(${Math.max(8, Math.round(dur / 45))})` }); // ~22 small steps a second look smooth and cost a third
+    singing.set(slot, { el, a }); a.currentTime = Math.max(0, Math.min(dur, at));
+  }
+  if (Math.abs(Math.min(dur, a.currentTime ?? 0) - Math.max(0, Math.min(dur, at))) > 180) a.currentTime = Math.max(0, Math.min(dur, at)); // you skipped around
+  if (paused && a.playState === 'running') a.pause(); else if (!paused && a.playState === 'paused') a.play();
+}
+// How long a line takes to sing: until the next one, but no longer than its words need (a solo may follow).
+export const singTime = (text, gap) => Math.max(400, Math.min(gap * .94, 700 + (text || '').length * 110));
+// The new line glides up into place.
+export function rollIn(els) { if (!calm()) els.forEach(x => x?.animate([{ transform: 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: getComputedStyle(x).opacity }], { duration: 420, easing: OUT })); }
+
+// theme-wipe: the new colors spread out from where you clicked.
+export function wipe(e, change) {
+  if (calm() || !document.startViewTransition) return void change();
+  const b = e?.target?.closest?.('button')?.getBoundingClientRect(), key = !e?.clientX && !e?.clientY && b;
+  const x = key ? b.left + b.width / 2 : e?.clientX ?? innerWidth / 2, y = key ? b.top + b.height / 2 : e?.clientY ?? 0;
+  const root = document.documentElement; root.classList.add('mo-wipe');
+  const t = document.startViewTransition(async () => { await Promise.race([change(), new Promise(r => setTimeout(r, 250))]); });
+  wipe.now = t;
+  t.ready.then(() => root.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px at ${x}px ${y}px)`] }, { duration: 620, easing: 'cubic-bezier(.6,0,.2,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+  t.finished.catch(() => {}).finally(() => { if (wipe.now === t) root.classList.remove('mo-wipe'); });
+  t.updateCallbackDone.catch(err => console.error(err));
+}
+
+// album-wash: the new cover's color sweeps over the background from the cover in the player bar.
+export async function wash(bg, picture) {
+  if (calm()) return;
+  const im = new Image(); im.crossOrigin = 'anonymous'; im.src = picture; try { await im.decode(); } catch { return; }
+  const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.drawImage(im, 0, 0, 1, 1);
+  let d; try { d = g.getImageData(0, 0, 1, 1).data; } catch { return; }
+  bg.querySelectorAll('.mo-wash').forEach(x => x.remove());
+  const mid = (d[0] + d[1] + d[2]) / 3; // the average of a cover is a little muddy: make it richer
+  const from = document.querySelector('#npArt')?.getBoundingClientRect(), box = bg.getBoundingClientRect(), u = document.createElement('u'); u.className = 'mo-wash';
+  const x = (from?.width ? from.left + from.width / 2 : 60) - box.left, y = (from?.width ? from.top + from.height / 2 : innerHeight - 50) - box.top;
+  u.style.cssText = `left:${x}px;top:${y}px;color:rgb(${[0, 1, 2].map(i => Math.max(0, Math.min(255, Math.round((mid + (d[i] - mid) * 1.9) * 1.1)))).join(',')})`; bg.append(u);
+  u.animate([{ transform: 'scale(.3)', opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: .95, offset: .62 }, { transform: `scale(${Math.hypot(innerWidth, innerHeight) / 130})`, opacity: 0 }], { duration: 1500, easing: 'cubic-bezier(.35,0,.25,1)', fill: 'both' }).onfinish = () => u.remove();
+}
+
+// Next / previous: the old cover slides out and the new one comes in from the side you're heading to.
+let dir = 1, dirAt = 0;
+export function heading(d) { dir = d; dirAt = Date.now(); document.documentElement.style.setProperty('--dx', d * 16 + 'px'); }
+const way = () => { if (dir < 0 && Date.now() - dirAt > 8000) heading(1); return dir; }; // a song that ends by itself goes forward
+heading(1);
+// Returns false when it won't animate, so the caller can use its plain fade.
+export function slideArt(img, src, dist = 40) {
+  if (img._to === src) return true;
+  img._to = null;
+  if (calm() || !src || !img.getAttribute('src') || !img.offsetWidth) return false;
+  img._to = src; const pre = new Image(), d = way();
+  pre.onload = pre.onerror = () => {
+    if (img._to !== src) return; img._to = null;
+    const old = img.cloneNode(); old.removeAttribute('id'); old.removeAttribute('data-np'); old.className += ' mo-old';
+    Object.assign(old.style, { position: 'absolute', left: img.offsetLeft + 'px', top: img.offsetTop + 'px', width: img.offsetWidth + 'px', height: img.offsetHeight + 'px', opacity: 1, pointerEvents: 'none' });
+    img.after(old); img.setAttribute('src', src);
+    const o = { duration: 420, easing: 'cubic-bezier(.3,0,.1,1)' }, full = dist >= 100, end = full ? 1 : 0;
+    old.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-d * dist}%)`, opacity: end }], { ...o, fill: 'forwards' }).onfinish = () => old.remove();
+    img.animate([{ transform: `translateX(${d * dist}%)`, opacity: end }, { transform: 'none', opacity: 1 }], o);
+  };
+  pre.src = src; return true;
+}

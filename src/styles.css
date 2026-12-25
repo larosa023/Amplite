@@ -1575,7 +1575,7 @@ input:focus-visible, select:focus-visible { outline:none; border-color:var(--acc
 /* player bar: new song slides in, cover crossfades */
 .np-swap > * { animation:npSwap .35s cubic-bezier(.2,.8,.2,1) both; }
 .np-swap > *:nth-child(2) { animation-delay:.04s; }
-@keyframes npSwap { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
+@keyframes npSwap { from { opacity:0; transform:translateX(var(--dx, 16px)); } to { opacity:1; transform:none; } }
 #npArt { transition:opacity .3s ease, transform .3s ease; }
 #npArt.np-art-out { opacity:0; transform:scale(.96); }
 /* sliders: the knob grows in instead of popping */
@@ -1762,3 +1762,11 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 .lite .eq b { animation:none !important; transform:scaleY(.6); }
 .lite :is(.pp path, .spk path) { transition:none; }
 @media (prefers-reduced-motion: reduce) { .eq b { animation:none !important; transform:scaleY(.6); } .pp path, .spk path { transition:none; } }
+
+.mo-sing { will-change:transform; opacity:1 !important; text-shadow:none !important; }
+.mo-sing > span { color:transparent; background:linear-gradient(90deg, var(--mo-sung, var(--text)) 49.5%, color-mix(in srgb, var(--mo-sung, var(--text)) 38%, transparent) 50.5%) 100% 0 / 200% 100% no-repeat; -webkit-background-clip:text; background-clip:text; }
+.mo-old { margin:0 !important; transition:none !important; }
+.mo-wash { position:absolute; width:260px; height:260px; margin:-130px 0 0 -130px; border-radius:50%; background:radial-gradient(closest-side, currentColor 72%, transparent); pointer-events:none; }
+.mo-wipe::view-transition-group(root) { animation:none; }
+.mo-wipe::view-transition-old(root) { animation:none; mix-blend-mode:normal; }
+.mo-wipe::view-transition-new(root) { animation:none; mix-blend-mode:normal; }

@@ -1,6 +1,14 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.37.0': [
+    ['Lyrics fill in as they’re sung, on Home, in the lyrics panel and in full screen, and stay in time when you pause or skip around'],
+    ['Picking a look, theme or highlight color spreads it out from where you clicked'],
+    ['A new song’s color sweeps across the background from the cover in the player (Liquid Glass, Nocturne, Spotlight and Halo)'],
+    ['Next slides the cover one way and Previous slides it back the other'],
+    ['Fixed: opening lyrics could push the whole app up a little'],
+    ['Fixed: in Spotlight, the middle cover disappeared after pressing Previous'],
+  ],
   '1.36.2': [
     ['Liquid Glass: the sidebar ends above the player bar instead of running behind it, and the bar has the same space on the left and right'],
   ],

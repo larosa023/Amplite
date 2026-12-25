@@ -1,4 +1,4 @@
-import { playPause } from './motion.js';
+import { playPause, slideArt } from './motion.js';
 // Looks: whole-app redesigns. Each look restyles everything (type, shapes, sidebar, player, cards; see
 // looks.css), comes with its own color palettes, and puts a signature section at the top of Home.
 // "stock" is Amplite's own look, where the regular themes apply.
@@ -115,6 +115,7 @@ export function paintNp(root, np) {
     if (!np?.art) { x.removeAttribute('src'); x.hidden = true; return; }
     x.hidden = false;
     if (x.getAttribute('src') === np.art) return;
+    if (getComputedStyle(x.parentElement).animationName === 'none' && x.closest('.lk-art') && slideArt(x, np.art, 100)) return; // not on a spinning record
     if (x.getAttribute('src')) { x.classList.add('lk-fade'); x.onload = x.onerror = () => x.classList.remove('lk-fade'); }
     x.src = np.art;
   });
