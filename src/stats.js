@@ -1,3 +1,4 @@
+import { roll } from './motion.js';
 // Theme colors come back from the browser as rgb(); this turns them into #rrggbb.
 const hexOf = v => { v = String(v || '').trim(); const m = /^rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/i.exec(v); return m ? '#' + m.slice(1, 4).map(n => (+n).toString(16).padStart(2, '0')).join('') : v; };
 // Amplite Stats — "Wrapped, but always": your listening from Amplite's own history (kept on this PC),
@@ -17,6 +18,7 @@ let H = { items: null, at: 0 };
 let range = 'week';
 let busy = false;
 let importMsg = ''; // survives the redraw after an import
+let rolled = '';    // the numbers roll up once each time Stats opens or the range changes
 
 // Both run for every play in your history, mostly on the same few thousand names and days: remember the answers.
 const KEYS = new Map(), DAYS = new Map();
@@ -488,6 +490,7 @@ async function render(skipLoad) {
     ${importBox}
     <p class="st-foot muted">Stats are kept only on this PC. <button class="link-btn" data-st-clear>Clear history</button></p>
   </div>`;
+  if (rolled !== range) { rolled = range; roll(el.querySelectorAll('.st-tile .st-v')); }
   // Artist pictures + genres arrive after (cached after the first time).
   const topA = d.topArtists.slice(0, 8);
   pool(topA, 2, a => artistInfo(a.name, a.id, true)).then(() => {
@@ -708,7 +711,7 @@ function bind(el) {
 
 export async function viewStats(el, ctx) {
   C = { ...ctx, el }; if (ctx.histItems) histFn = ctx.histItems;
-  range = C.store.get('statsRange', 'week');
+  range = C.store.get('statsRange', 'week'); rolled = '';
   if (!RANGES[range]) range = 'week';
   bind(el);
   el.innerHTML = '<div class="loading"><span></span><span></span><span></span></div>';

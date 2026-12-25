@@ -62,8 +62,10 @@ export function makeSleep(ctx) {
     label,
     get on() { return !!st; },
     get kind() { return st?.kind || ''; },
-    minutes(m) { m = Math.max(1, Math.min(600, Math.round(m))); begin({ kind: 'time', at: Date.now() + m * 60000 }); return m; },
-    more(m) { if (st?.kind === 'time') begin({ kind: 'time', at: st.at + m * 60000 }); },
+    minutes(m) { m = Math.max(1, Math.min(600, Math.round(m))); begin({ kind: 'time', at: Date.now() + m * 60000, total: m * 60000 }); return m; },
+    more(m) { if (st?.kind === 'time') begin({ kind: 'time', at: st.at + m * 60000, total: (st.total || st.at - Date.now()) + m * 60000 }); },
+    // How much of a timed timer is left, for the line under the button.
+    timing() { return st?.kind === 'time' ? { left: Math.max(0, st.at - Date.now()), total: st.total || 0 } : null; },
     song() { if (!S.now) return false; begin({ kind: 'song' }); return true; },
     off: clear, awake,
     _at(ms) { begin({ kind: 'time', at: Date.now() + ms }); }, // for tests
