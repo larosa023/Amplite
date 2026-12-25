@@ -207,7 +207,7 @@ export function homeHero(id, X) {
   const ctl = (cls = '', extra = false) => `<div class="lk-ctl ${cls}">${extra ? btn('shuffle', 'shuffle', 'Shuffle', 'lk-tog', 'shuffle') : ''}${btn('prev', 'prev', 'Previous')}${playBtn()}${btn('next', 'next', 'Next')}${extra ? btn('like', 'heart', 'Save to Liked Songs', 'lk-tog lk-like', 'like') : ''}</div>`;
   const art = cls => `<div class="lk-art ${cls || ''}"><img data-np="art" alt=""><span class="lk-art-ph">${svg('music')}</span></div>`;
   const npText = (k = 'Now playing') => `<span class="lk-kick">${esc(k)}</span><b class="lk-title" data-np="title"></b><span class="lk-artist" data-np="artist"></span>`;
-  const prog = (cls = '') => `<div class="lk-prog ${cls}"><span data-np="cur">0:00</span><i class="lk-bar" data-np="bar"><i></i></i><span data-np="dur">0:00</span></div>`;
+  const prog = (cls = '') => `<div class="lk-prog ${cls}"><span data-np="cur">0:00</span><i class="lk-bar" data-np="bar"><i></i><span class="wv" aria-hidden="true"><b></b></span></i><span data-np="dur">0:00</span></div>`;
   const lyr = (cls = '') => `<div class="lk-lyrics ${cls}" hidden><span class="lk-l1" data-np="lyr"></span><span class="lk-l2" data-np="lyr2"></span></div>`;
   const top5 = Sg.slice(0, 5), hi = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
   const who = first ? `, ${esc(first)}` : '';

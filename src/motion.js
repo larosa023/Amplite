@@ -177,3 +177,80 @@ export function slideArt(img, src, dist = 40) {
   };
   pre.src = src; return true;
 }
+
+// ---- bigger pieces ----
+const ui = c => document.documentElement.classList.contains(c);
+
+// Full screen opens from the cover: it grows out of the player (or Home) into the big one, and goes back when you close.
+const pct = r => /%/.test(r);
+function coverNow() {
+  const seen = [...document.querySelectorAll('.lk-gl-art img, .lk-halo-disc img, #npArt')].filter(x => x.getAttribute('src') && x.offsetWidth);
+  return seen.find(x => { const r = x.getBoundingClientRect(); return r.bottom > 60 && r.top < innerHeight - 60; }) || document.querySelector('#npArt');
+}
+const radiusOf = x => { const a = getComputedStyle(x).borderRadius, b = getComputedStyle(x.parentElement); return parseFloat(a) ? a : b.overflow === 'hidden' ? b.borderRadius : a; };
+export function coverSpot() { const x = coverNow(); if (!x || calm() || !x.getAttribute('src')) return null; return { r: x.getBoundingClientRect(), sx: screenX, sy: screenY, src: x.src, radius: radiusOf(x), el: x }; }
+// The window changes size when it enters or leaves full screen: measure after that has settled.
+const settled = () => new Promise(res => { let t = setTimeout(done, 260); function done() { clearTimeout(t); removeEventListener('resize', on); requestAnimationFrame(res); } function on() { clearTimeout(t); t = setTimeout(done, 70); } addEventListener('resize', on); });
+const flight = (f, to, radius) => { const k = f.r.width / to.width; return { transform: `translate(${f.r.left + f.sx - screenX - to.left}px, ${f.r.top + f.sy - screenY - to.top}px) scale(${k})`, borderRadius: pct(f.radius) ? f.radius : (parseFloat(f.radius) || 0) / k + 'px', transformOrigin: '0 0' }; };
+const ghost = (src, r, radius) => { const g = document.createElement('img'); g.className = 'mo-cover mo-sink'; g.alt = ''; g.src = src; Object.assign(g.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: radius }); document.body.append(g); return g; };
+// Puts the flying cover over its landing spot, and keeps it there if the window changes size again on the way.
+const land = (g, el) => { const put = () => { const t = el.getBoundingClientRect(); if (t.width) Object.assign(g.style, { translate: '', left: t.left + 'px', top: t.top + 'px', width: t.width + 'px', height: t.height + 'px' }); }; put(); addEventListener('resize', put); return () => removeEventListener('resize', put); };
+export async function riseFull(fs, f, alive) {
+  if (!f) return;
+  // A copy of the cover stays in view from the first moment, while the window is still changing size.
+  const c = fs.querySelector('.fs-cover'), g = ghost(f.src, f.r, f.radius); c.style.visibility = 'hidden'; fs.classList.add('mo-wait');
+  const follow = () => { g.style.translate = `${f.sx - screenX}px ${f.sy - screenY}px`; }; addEventListener('resize', follow);
+  await settled(); removeEventListener('resize', follow); fs.classList.remove('mo-wait');
+  if (!alive()) { c.style.visibility = ''; return g.remove(); }
+  const radius = getComputedStyle(c).borderRadius, to = c.getBoundingClientRect(); fs.classList.add('mo-rise');
+  const off = land(g, c);
+  const a = g.animate([flight(f, to, radius), { transform: 'none', borderRadius: radius, transformOrigin: '0 0' }], { duration: 620, easing: 'cubic-bezier(.35,0,.05,1)', fill: 'both' });
+  a.onfinish = a.oncancel = () => { off(); c.style.visibility = ''; requestAnimationFrame(() => g.remove()); }; setTimeout(() => fs.classList.remove('mo-rise'), 1200);
+}
+export async function sinkFull(fs) {
+  const c = fs.querySelector('.fs-cover'), im = fs.querySelector('#fsArt'); if (calm() || !im.getAttribute('src')) return;
+  const f = { r: c.getBoundingClientRect(), sx: screenX, sy: screenY, radius: getComputedStyle(c).borderRadius };
+  document.querySelectorAll('.mo-sink').forEach(x => x.remove()); c.style.visibility = '';
+  const g = ghost(im.src, f.r, f.radius);
+  await settled(); const x = coverNow(); if (!x?.offsetWidth || fs.classList.contains('show')) return g.remove();
+  const to = x.getBoundingClientRect(), radius = radiusOf(x); const off = land(g, x), box = x.closest('.lk-gl-art') || x; box.style.visibility = 'hidden'; // the whole frame, or its dark backing shows
+  const a = g.animate([flight(f, to, radius), { transform: 'none', borderRadius: radius, transformOrigin: '0 0' }], { duration: 480, easing: 'cubic-bezier(.4,0,.1,1)', fill: 'both' });
+  a.onfinish = a.oncancel = () => { off(); box.style.visibility = ''; g.remove(); };
+}
+
+// 3D tilt: covers lean toward the mouse and catch the light. One listener for the whole app; it only works while a cover is under the mouse.
+let tilted = null, tiltAt = 0;
+function untilt() { if (!tilted) return; tilted.classList.remove('mo-tilt'); tilted.style.transform = ''; tilted = null; }
+export function initTilt() {
+  document.addEventListener('pointermove', e => {
+    const el = e.pointerType === 'mouse' && ui('mo-3d') && !calm() && !e.buttons ? e.target.closest?.('.card .art, .lk-gl-art, .hero-art:not(.liked-art)') : null;
+    if (el !== tilted) untilt(); if (!el) return;
+    const x = e.clientX, y = e.clientY; if (tiltAt) return;
+    tiltAt = requestAnimationFrame(() => {
+      tiltAt = 0; if (tilted !== el) { tilted = el; el.style.transform = ''; el._r = el.getBoundingClientRect(); el._s = document.querySelector('#view').scrollTop; const im = el.querySelector('img'); if (im) el.style.setProperty('--gr', getComputedStyle(im).borderRadius); el.classList.add('mo-tilt'); }
+      const r = el._r, dy = document.querySelector('#view').scrollTop - el._s, px = Math.max(0, Math.min(1, (x - r.left) / r.width)), py = Math.max(0, Math.min(1, (y - r.top + dy) / r.height)), k = r.width > 300 ? 17 : 26;
+      el.style.transform = `perspective(${Math.round(r.width * 2.4)}px) rotateX(${((.5 - py) * k).toFixed(2)}deg) rotateY(${((px - .5) * k).toFixed(2)}deg) scale(1.03)`;
+      el.style.setProperty('--mx', (px * 100).toFixed(1) + '%'); el.style.setProperty('--my', (py * 100).toFixed(1) + '%');
+    });
+  }, { passive: true });
+  document.addEventListener('pointerdown', untilt, true); document.documentElement.addEventListener('pointerleave', untilt);
+}
+
+// Long names slide along while you point at them.
+export function initScrollNames() {
+  let cur = null, raf = 0;
+  const stop = () => { if (!cur) return; cancelAnimationFrame(raf); const el = cur; cur = null; el.scrollLeft = 0; el.classList.remove('mo-name'); };
+  document.addEventListener('mouseover', e => {
+    const el = e.target.closest?.('.np-title, .np-artist, .card-title, .card-sub, .tname, .tartist, .talbum, .pl-name, .lk-qt b');
+    if (el === cur) return; stop(); if (!el || calm() || el.scrollWidth <= el.clientWidth + 2) return;
+    cur = el; el.classList.add('mo-name'); const max = el.scrollWidth - el.clientWidth, run = max / 42 * 1000, t0 = performance.now() + 450;
+    const go = now => { if (cur !== el) return; const p = Math.max(0, now - t0) % (2 * run + 1800); el.scrollLeft = p < run ? p / run * max : p < run + 900 ? max : p < 2 * run + 900 ? (1 - (p - run - 900) / run) * max : 0; raf = requestAnimationFrame(go); };
+    raf = requestAnimationFrame(go);
+  });
+}
+
+// Pages come in from the side you're heading to, and cards arrive one after another.
+export function pageIn(view, from) {
+  clearTimeout(pageIn.t); view.classList.remove('enter'); if (ui('mo-pages')) view.dataset.move = from; else delete view.dataset.move;
+  void view.offsetWidth; view.classList.add('enter'); pageIn.t = setTimeout(() => { view.classList.remove('enter'); delete view.dataset.move; }, 900);
+}

@@ -1,5 +1,5 @@
 import { glassDrop } from './glassdrop.js';
-import { BARS, dropCover, flipIn, heading, heart, joinPlaylist, landCover, pill, playPause, rememberCover, reorder, rollIn, sing, singTime, slideArt, speaker, wash, wipe } from './motion.js';
+import { BARS, coverSpot, dropCover, flipIn, heading, heart, initScrollNames, initTilt, joinPlaylist, landCover, pageIn, pill, playPause, rememberCover, reorder, riseFull, rollIn, sing, singTime, sinkFull, slideArt, speaker, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -65,7 +65,7 @@ const AMP_DEFAULTS = {
   scroll: 'normal', time: 'elapsed', opacity: 100, onTop: true, snap: true, corner: 'none', eqOpen: false, plOpen: false, lyricLine: false,
 };
 const EQ_DEFAULTS = { enabled: false, preamp: 0, auto: true, preset: 'flat', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
-const DEFAULTS = { ui: { sideMin: false, lite: false, accent: '', closeToTray: true, startup: 'off', hwAccel: true, taskbar: true, discord: false, discordAppId: '', smartShuffle: true, radio: true, remote: false, deskLyrics: false, dlLocked: false, dlSize: 'm', dlLook: 'shadow', dlNext: true, dlKaraoke: true }, eq: EQ_DEFAULTS, amp: AMP_DEFAULTS, audio: { bitrate: 320, normalise: false, source: 'auto', hideSpotify: true } };
+const DEFAULTS = { ui: { sideMin: false, lite: false, accent: '', closeToTray: true, startup: 'off', hwAccel: true, taskbar: true, discord: false, discordAppId: '', smartShuffle: true, radio: true, remote: false, deskLyrics: false, dlLocked: false, dlSize: 'm', dlLook: 'shadow', dlNext: true, dlKaraoke: true, wavy: true, tilt: true, pageMove: true, fsViz: 'off' }, eq: EQ_DEFAULTS, amp: AMP_DEFAULTS, audio: { bitrate: 320, normalise: false, source: 'auto', hideSpotify: true } };
 const clone = o => JSON.parse(JSON.stringify(o));
 const CFG = (() => {
   const saved = store.get('cfg', {}) || {}, c = clone(DEFAULTS);
@@ -1128,7 +1128,7 @@ function setRange(el, frac) {
   const v = Math.round(frac * el.max);
   if (el._v === v) return;
   el._v = v; el.value = v;
-  el.style.setProperty('--p', (v / el.max) * 100 + '%');
+  const p = (v / el.max) * 100 + '%'; el.style.setProperty('--p', p); if (el.id === 'seek') el.parentElement.style.setProperty('--p', p);
 }
 function setText(el, txt) { if (el && el._t !== txt) { el._t = txt; el.textContent = txt; } }
 const artistLinks = arr => (arr || []).map(a => a.id ? `<a data-open="artist:${esc(a.id)}">${esc(a.name)}</a>` : esc(a.name)).join(', ');
@@ -1376,6 +1376,9 @@ async function navigate(name, arg = '', push = true) {
   if (S.cur) S.cur.scroll = $('#view').scrollTop;
   if (push && S.cur && !(S.cur.name === name && S.cur.arg === arg)) { S.back.push(S.cur); S.fwd = []; }
   const restore = push ? 0 : (S.restoreScroll || 0); S.restoreScroll = 0;
+  const at = v => $$('.nav-item').findIndex(b => b.dataset.view === v), was = at(S.cur?.name), to = at(name);
+  const move = S.going || (was >= 0 && to >= 0 ? (to === was ? 'in' : to > was ? 'down' : 'up') : 'right'); S.going = '';
+  const typing = name === 'search' && S.cur?.name === 'search'; // new results for the same page just appear
   S.cur = { name, arg };
   dropCover();
   pill($('.nav'), '.nav-item.active', () => $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === name)));
@@ -1403,7 +1406,7 @@ async function navigate(name, arg = '', push = true) {
   if (alive()) {
     markPlaying();
     if (restore) { let n = 0; const go = () => { if (!alive()) return; el.scrollTop = restore; if (el.scrollTop < restore - 2 && ++n < 30) requestAnimationFrame(go); }; go(); } // long lists draw in chunks
-    else { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); }
+    else if (!typing) pageIn(el, move);
   }
 }
 // The same side-button press can arrive both as a mouse click and as a Windows app command; act on whichever comes first.
@@ -1420,8 +1423,8 @@ function mouseNav(e) {
   if (e.type !== 'mouseup') return;
   navFrom('mouse', e.button === 3 ? 'back' : 'forward');
 }
-function goBack() { if (!S.back.length) return; S.cur.scroll = $('#view').scrollTop; S.fwd.push(S.cur); const v = S.back.pop(); S.restoreScroll = v.scroll || 0; S.cur = null; navigate(v.name, v.arg, false); }
-function goFwd() { if (!S.fwd.length) return; S.cur.scroll = $('#view').scrollTop; S.back.push(S.cur); const v = S.fwd.pop(); S.restoreScroll = v.scroll || 0; S.cur = null; navigate(v.name, v.arg, false); }
+function goBack() { if (!S.back.length) return; S.going = 'left'; S.cur.scroll = $('#view').scrollTop; S.fwd.push(S.cur); const v = S.back.pop(); S.restoreScroll = v.scroll || 0; S.cur = null; navigate(v.name, v.arg, false); }
+function goFwd() { if (!S.fwd.length) return; S.going = 'right'; S.cur.scroll = $('#view').scrollTop; S.back.push(S.cur); const v = S.fwd.pop(); S.restoreScroll = v.scroll || 0; S.cur = null; navigate(v.name, v.arg, false); }
 
 const pinAttr = o => `data-pinfo="${esc(JSON.stringify({ type: o.type, id: o.id, uri: o.uri, name: o.name, image: o.image || '' }))}"`;
 function card({ kind, id, uri, title, sub, image, round }) {
@@ -4146,20 +4149,21 @@ function openFull() {
   FS.open = true;
   if (!FS.el) {
     FS.el = document.createElement('div'); FS.el.id = 'fs'; FS.el.tabIndex = -1;
-    FS.el.innerHTML = `<div class="fs-bg"><i></i><i></i></div><div class="fs-shade"></div>
+    FS.el.innerHTML = `<div class="fs-bg"><i></i><i></i></div><div class="fs-shade"></div><canvas class="fs-viz" id="fsViz" aria-hidden="true"></canvas><div class="fs-vizname" id="fsVizName" role="status"></div>
       <header class="fs-top"><div class="fs-clock"><b id="fsTime"></b><span id="fsDate"></span></div>
         <button class="icon-btn fs-x" data-fs="close" title="Exit full screen (Esc)">${svg('x')}</button></header>
       <div class="fs-main">
         <div class="fs-left">
           <div class="fs-cover"><img id="fsArt" alt=""></div>
           <div class="fs-meta"><h1 id="fsTitle"></h1><p id="fsArtist"></p><p class="fs-album" id="fsAlbum"></p></div>
-          <div class="fs-prog"><span id="fsCur">0:00</span><div class="fs-bar" id="fsBar"><i id="fsFill"></i></div><span id="fsDur">0:00</span></div>
+          <div class="fs-prog"><span id="fsCur">0:00</span><div class="fs-bar" id="fsBar"><i id="fsFill"></i><span class="wv" aria-hidden="true"><b></b></span></div><span id="fsDur">0:00</span></div>
           <div class="fs-ctl">
             <button class="icon-btn" data-fs="like" id="fsLike" title="Like"></button>
             <button class="icon-btn" data-fs="prev" title="Previous">${svg('prev')}</button>
             <button class="fs-play" data-fs="play" id="fsPlay" title="Play / Pause (Space)"></button>
             <button class="icon-btn" data-fs="next" title="Next">${svg('next')}</button>
             <button class="icon-btn" data-fs="lyrics" id="fsLyrBtn" title="Show or hide lyrics">${svg('mic')}</button>
+            <button class="icon-btn" data-fs="viz" id="fsVizBtn" title="Visuals (V)">${svg('sparkle')}</button>
           </div>
         </div>
         <div class="fs-lyrics" id="fsLyrics"><div class="fs-lines" id="fsLines"></div></div>
@@ -4174,6 +4178,7 @@ function openFull() {
         if (a === 'next') return next();
         if (a === 'prev') return prev();
         if (a === 'like') return toggleLike();
+        if (a === 'viz') return fsNextViz();
         if (a === 'lyrics') { setK('ui.fsLyrics', CFG.ui.fsLyrics === false); FS.id = null; return fsTrack(); }
       }
       const li = e.target.closest('#fsLines p[data-t]'); if (li) return seek(+li.dataset.t);
@@ -4184,16 +4189,38 @@ function openFull() {
     FS.el.addEventListener('dblclick', e => { if (!e.target.closest('button, a, #fsBar, #fsLines p')) closeFull(); });
   }
   FS.id = null; FS.active = -2;
+  const spot = coverSpot();
   FS.el.classList.remove('hidden'); document.body.classList.add('fs-on');
   requestAnimationFrame(() => FS.el.classList.add('show'));
   if (IS_APP) window.amplite.fullscreen(true);
   fsClock(); fsTrack(); fsState(); fsWake();
   syncLyricsForTrack();
   FS.el.focus();
+  riseFull(FS.el, spot, () => FS.open);
+  if (CFG.ui.fsViz && CFG.ui.fsViz !== 'off') fsViz();
+}
+// Visuals behind the full-screen view (visuals.js, loaded the first time one is picked).
+async function fsViz(name) {
+  const m = CFG.ui.lite || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : CFG.ui.fsViz || 'off';
+  $('#fsVizBtn').classList.toggle('on', m !== 'off');
+  if (m === 'off' && !FS.viz) return;
+  const v = await import('./visuals.js'); if (!FS.open) return;
+  FS.viz ||= v.makeVisuals($('#fsViz'));
+  FS.viz.set(m); FS.viz.play(!!S.now && !S.now.paused); fsVizColor();
+  if (name) { const el = $('#fsVizName'); el.textContent = v.VISUALS.find(x => x[0] === m)[1]; el.getAnimations().forEach(a => a.cancel()); el.animate([{ opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .75 }, { opacity: 0 }], 1800); }
+}
+function fsNextViz() {
+  if (CFG.ui.lite) return toast('Visuals are off in lite mode.');
+  const all = ['off', 'ribbon', 'flow', 'kaleido', 'city']; setK('ui.fsViz', all[(all.indexOf(CFG.ui.fsViz || 'off') + 1) % all.length]); fsViz(true);
+}
+async function fsVizColor() {
+  const url = S.now?.album?.image; if (!FS.viz || !url || CFG.ui.fsViz === 'off') return;
+  try { const { accent } = await coverColors(url); if (S.now?.album?.image === url) FS.viz.color(accent); } catch {}
 }
 function closeFull(fromMain) {
   if (!FS.open) return;
   FS.open = false; clearTimeout(FS.idleT); clearTimeout(FS.clockT);
+  sinkFull(FS.el); FS.viz?.stop();
   FS.el.classList.remove('show', 'idle'); document.body.classList.remove('fs-on');
   setTimeout(() => { if (!FS.open) FS.el.classList.add('hidden'); }, 260);
   if (IS_APP && !fromMain) window.amplite.fullscreen(false);
@@ -4217,7 +4244,7 @@ function fsTrack() {
   if (!FS.open) return;
   const n = S.now, id = n?.id || '';
   if (id === FS.id) return;
-  FS.id = id; FS.active = -2;
+  FS.id = id; FS.active = -2; fsVizColor();
   const art = bigArt(n?.album?.image);
   const im = $('#fsArt'); if (im.getAttribute('src') !== art && !slideArt(im, art, 100)) { im.classList.remove('in'); if (art) im.src = art; else im.removeAttribute('src'); }
   if (art !== FS.art) {
@@ -4273,6 +4300,7 @@ function fsState() {
   if (!FS.open) return;
   const n = S.now;
   setIcon($('#fsPlay'), n && !n.paused ? 'pause' : 'play');
+  FS.viz?.play(!!n && !n.paused);
   const lb = $('#fsLike'), liked = !!S.liked;
   if (lb.dataset.s !== String(liked)) { lb.dataset.s = String(liked); if (!lb.firstChild) lb.innerHTML = svg('heart'); lb.classList.toggle('liked', liked); lb.title = liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'; }
   FS.el.classList.toggle('paused', !n || !!n.paused);
@@ -4281,7 +4309,7 @@ function fsTick() {
   if (!FS.open) return;
   const n = S.now, d = n?.duration || 0, p = pos();
   setText($('#fsCur'), fmt(p));
-  $('#fsFill').style.transform = `scaleX(${d ? Math.min(1, p / d) : 0})`;
+  const f = d ? Math.min(1, p / d) : 0; $('#fsFill').style.transform = `scaleX(${f})`; $('#fsBar').style.setProperty('--p', (f * 100).toFixed(2) + '%');
 }
 
 // ---- desktop lyrics (floating, always-on-top lyric strip) ----
@@ -5131,6 +5159,7 @@ function onKey(e) {
     if (e.key === 'Escape' && SEL.idx.size) { clearSel(); return; }
   }
   if (FS.open && (e.key === 'Escape' || (e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey))) { e.preventDefault(); closeFull(); return; }
+  if (FS.open && e.key.toLowerCase() === 'v' && !e.ctrlKey && !e.metaKey && !e.altKey) { fsWake(); fsNextViz(); return; }
   if (FS.open && e.code !== 'Space' && !e.ctrlKey && !e.metaKey) { fsWake(); return; } // other keys do nothing over the full-screen view
   if (e.key === 'Escape' && !$('#settings').classList.contains('hidden')) { closeSettings(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleSidebar(); return; }
@@ -5170,7 +5199,7 @@ function bind() {
   $('#muteBtn').onclick = () => setVolume(S.volume > 0 ? 0 : S.lastVol || 0.5);
 
   const seekBar = $('#seek');
-  seekBar.oninput = () => { S.seeking = true; const f = seekBar.value / seekBar.max; seekBar.style.setProperty('--p', f * 100 + '%'); $('#tCur').textContent = fmt(f * (S.now?.duration || 0)); };
+  seekBar.oninput = () => { S.seeking = true; const f = seekBar.value / seekBar.max; seekBar.style.setProperty('--p', f * 100 + '%'); seekBar.parentElement.style.setProperty('--p', f * 100 + '%'); $('#tCur').textContent = fmt(f * (S.now?.duration || 0)); };
   seekBar.onchange = () => { seek(seekBar.value / seekBar.max * (S.now?.duration || 0)); S.seeking = false; seekBar._v = null; };
   $('#vol').oninput = e => setVolume(e.target.value / 100);
 
@@ -5351,6 +5380,7 @@ function applyUI() {
   if (IS_APP) window.amplite.setPrefs({ closeToTray: CFG.ui.closeToTray, startup: CFG.ui.startup, hwAccel: CFG.ui.hwAccel, taskbar: CFG.ui.taskbar, discord: CFG.ui.discord, discordAppId: CFG.ui.discordAppId });
   $('#app').classList.toggle('side-min', !!CFG.ui.sideMin);
   document.documentElement.classList.toggle('lite', !!CFG.ui.lite);
+  for (const [c, k] of [['mo-wavy', 'wavy'], ['mo-3d', 'tilt'], ['mo-pages', 'pageMove']]) document.documentElement.classList.toggle(c, CFG.ui[k] !== false && !CFG.ui.lite);
   glassDrop(S.lookId === 'glass' && !CFG.ui.lite);
   npBg(S.now?.album?.image || '');
   const t = $('#sideToggle'); if (t) t.title = (CFG.ui.sideMin ? 'Expand' : 'Collapse') + ' sidebar (Ctrl+B)';
@@ -5393,6 +5423,9 @@ function settingsHTML() {
         + seg('ui.dlLook', 'Look', [['shadow', 'Text only'], ['pill', 'Dark backdrop']])
         + sw('ui.dlKaraoke', 'Karaoke fill', 'The line fills in with your accent color as it’s sung')
         + sw('ui.dlNext', 'Show the next line', 'Smaller, underneath')) : '')
+      + grp('Motion', sw('ui.wavy', 'Wavy progress bar', 'The part you’ve heard ripples while music plays, and goes flat when you pause')
+        + sw('ui.tilt', '3D covers', 'Covers lean toward the mouse and catch the light')
+        + sw('ui.pageMove', 'Moving pages', 'Pages slide in from where you’re heading, and cards arrive one after another'))
       + grp('Performance', sw('ui.lite', 'Lite mode', 'Turns off animations, blur and shadows to save CPU/GPU')
         + (IS_APP ? sw('ui.hwAccel', 'Hardware acceleration', 'Turning it off can lower memory use on PCs with weak graphics; uses a bit more CPU (takes effect after restart)') : ''))
       + grp('Sidebar', `<div class="set-row"><div class="lbl">Items in the sidebar<small>Untick anything you don't use. You can also right-click an item to hide it.</small></div></div><div class="nav-hide" id="navHide"></div>`)
@@ -5451,7 +5484,7 @@ function settingsHTML() {
       + grp('Spotify app', `<div class="set-row"><div class="lbl">${ownClientId() ? `Your own app (…${esc(clientId().slice(-6))})` : 'Built-in app'}<small>The Spotify developer app Amplite signs in through. Use your own so you don’t need to be on anyone else’s user list.</small></div><button class="btn ctl" id="cidChange">Change</button></div>`)
       + (IS_APP ? grp('Backup', `<div class="set-row"><div class="lbl">Back up and restore<small>Your listening history, folders, pins, looks and settings in one file, for a new PC or just in case. Your Spotify and Last.fm sign-ins aren’t in it.</small></div><span class="row-btns"><button class="btn ctl" id="bkRestore">Restore…</button><button class="btn ctl" id="bkSave">Back up…</button></span></div>`) : '')
       + (IS_APP ? grp('Updates', `<div class="set-row"><div class="lbl">Check for updates<small>Amplite also checks automatically</small></div><button class="btn ctl" id="aboutUpd">Check now</button></div>`) : '')
-      + grp('Keyboard shortcuts', [['Space', 'Play / pause'], ['Ctrl + ← / →', 'Previous / next'], ['M', 'Mini amp'], ['Ctrl + K', 'Quick search'], ['/', 'Search'], ['J', 'Go to the playing song in a list'], ['Ctrl + B', 'Collapse sidebar'], ['Ctrl + ,', 'Settings'], ['Esc', 'Close settings']]
+      + grp('Keyboard shortcuts', [['Space', 'Play / pause'], ['Ctrl + ← / →', 'Previous / next'], ['M', 'Mini amp'], ['Ctrl + K', 'Quick search'], ['/', 'Search'], ['J', 'Go to the playing song in a list'], ['V', 'Next visual, in full screen'], ['Ctrl + B', 'Collapse sidebar'], ['Ctrl + ,', 'Settings'], ['Esc', 'Close settings']]
         .map(([k, t]) => `<div class="set-row"><div class="lbl">${t}</div><kbd>${k}</kbd></div>`).join('')),
   };
 }
@@ -5884,6 +5917,7 @@ async function boot() {
   poll();
   schedulePoll();
   bindPrefetch();
+  initTilt(); initScrollNames();
   new ResizeObserver(drawListsSoon).observe($('#view'));
   setInterval(tickBar, 250);
   startViz();

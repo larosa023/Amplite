@@ -1,6 +1,16 @@
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.38.0': [
+    ['Full screen opens from the cover: it lifts out of the page and grows into place, then flies back when you close it'],
+    ['Four full screen visuals in your album’s colors: silk ribbon, flow lines, kaleidoscope and a city at night. Press V, or the sparkle button, to switch between them'],
+    ['The progress bar ripples while music plays and goes flat when you pause'],
+    ['Covers lean toward your mouse and catch the light'],
+    ['Pages slide in from the direction you’re heading, and cards arrive one after another'],
+    ['Hover a name that’s too long to fit and it scrolls so you can read all of it'],
+    ['New Motion section in Settings → General, to turn off the wavy bar, 3D covers or moving pages'],
+    ['Fixed: in Nocturne, the full screen button could end up under Up next'],
+  ],
   '1.37.0': [
     ['Lyrics fill in as they’re sung, on Home, in the lyrics panel and in full screen, and stay in time when you pause or skip around'],
     ['Picking a look, theme or highlight color spreads it out from where you clicked'],
