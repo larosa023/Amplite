@@ -1833,3 +1833,24 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 /* Nocturne: the last buttons move to a second row instead of sliding under Up next. */
 .lk-nocturne .lk-npt { min-width:0; }
 .lk-nocturne .lk-npt .lk-ctl { flex-wrap:wrap; }
+
+/* ---- 1.39 animations (motion.js) ---- */
+/* EQ curve over the sliders in Settings */
+.eq-curve { display:block; width:100%; height:54px; margin:10px 0 6px; color:var(--a-text, var(--accent)); pointer-events:none; }
+.eq-disabled .eq-curve { opacity:.4; }
+/* Toasts spring up, and a ring next to Undo runs down */
+.toast { transition:opacity .25s, transform .45s cubic-bezier(.2,1.35,.4,1); }
+.toast-ring { width:18px; height:18px; flex:none; margin-right:-8px; transform:rotate(-90deg); }
+.toast-ring circle { fill:none; stroke:currentColor; stroke-width:2.5; opacity:.25; }
+.toast-ring .m { opacity:1; stroke:var(--accent); stroke-dasharray:100; stroke-linecap:round; filter:brightness(.85); }
+/* A removed song sweeps away */
+.mo-gone { pointer-events:none; z-index:3; background:var(--hover); content-visibility:visible; }
+/* Stats numbers roll into place */
+.mo-odo-t { color:transparent; }
+.mo-odo { position:absolute; inset:0; pointer-events:none; }
+.mo-odo > span { position:absolute; overflow:hidden; white-space:pre; text-align:center; letter-spacing:0; }
+.mo-odo > span > span { display:block; white-space:pre; }
+/* Sleep timer: a line under the moon that shrinks as the time runs out */
+.sleep-bar { display:none; }
+#sleepBtn.on .sleep-bar { display:block; position:absolute; left:7px; right:7px; bottom:3px; height:2px; border-radius:1px; background:currentColor; opacity:.6; transform-origin:left center; transform:scaleX(0); pointer-events:none; }
+@media (prefers-reduced-motion: reduce) { .toast { transition:opacity .2s; } }

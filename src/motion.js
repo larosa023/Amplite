@@ -254,3 +254,111 @@ export function pageIn(view, from) {
   clearTimeout(pageIn.t); view.classList.remove('enter'); if (ui('mo-pages')) view.dataset.move = from; else delete view.dataset.move;
   void view.offsetWidth; view.classList.add('enter'); pageIn.t = setTimeout(() => { view.classList.remove('enter'); delete view.dataset.move; }, 900);
 }
+
+// ---- 1.39 ----
+
+// eq-curve: in Settings a curve over the sliders shows the EQ's shape, and picking a preset springs
+// every slider and the curve to the new spot. The sound changes at once; only the picture glides.
+// It draws only while something is moving, then stops.
+export function eqShape(box, gains, glide, curve) {
+  if (!box) return;
+  const st = box._eq ||= { g: gains.slice(), v: gains.map(() => 0), T: gains.slice(), raf: 0 };
+  st.T = gains.slice(); st.glide = !!glide && !calm() && !!box.offsetWidth;
+  if (curve && !st.c) { st.c = document.createElement('canvas'); st.c.className = 'eq-curve'; st.c.setAttribute('aria-hidden', 'true'); box.querySelector('.eq-bands')?.before(st.c); st.ro = new ResizeObserver(() => { st.xs = null; draw(st, box); }); st.ro.observe(st.c); } // draws when Settings shows it, and on resize
+  const ins = () => [...box.querySelectorAll('[data-eqi]')];
+  const put = g => ins().forEach(i => { const k = +i.dataset.eqi; i.step = 'any'; i.value = g[k]; });
+  const done = () => { ins().forEach(i => { i.step = '0.5'; i.value = st.T[+i.dataset.eqi]; }); };
+  if (!st.glide && st.wasGlide) done();
+  st.wasGlide = st.glide;
+  if (calm() || !box.offsetWidth) { cancelAnimationFrame(st.raf); st.raf = 0; st.g = st.T.slice(); st.v = st.T.map(() => 0); draw(st, box); return; }
+  if (st.glide) put(st.g);
+  if (st.raf) return;
+  let last = performance.now();
+  const frame = now => {
+    const dt = Math.min(.034, (now - last) / 1000); last = now; let still = true;
+    st.g = st.g.map((q, i) => { st.v[i] += ((st.T[i] - q) * 150 - st.v[i] * 17) * dt; const n = q + st.v[i] * dt; if (Math.abs(st.T[i] - n) > .02 || Math.abs(st.v[i]) > .05) still = false; return n; });
+    if (still) { st.g = st.T.slice(); st.v = st.T.map(() => 0); }
+    if (st.glide) still ? (done(), st.glide = st.wasGlide = false) : put(st.g);
+    draw(st, box); st.raf = still ? 0 : requestAnimationFrame(frame);
+  };
+  st.raf = requestAnimationFrame(frame);
+}
+function draw(st, box) {
+  const c = st.c; if (!c?.offsetWidth) return;
+  const r = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight, cr = c.getBoundingClientRect();
+  if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); st.xs = null; }
+  st.xs ||= [...box.querySelectorAll('[data-eqi]')].map(i => { const b = i.getBoundingClientRect(); return b.left + b.width / 2 - cr.left; });
+  const x = c.getContext('2d'), col = getComputedStyle(c).color, xs = st.xs, n = xs.length; if (!n) return;
+  x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h);
+  const mid = h / 2, y = g => mid - Math.max(-12, Math.min(12, g)) / 12 * (mid - 4), gap = n > 1 ? (xs[1] - xs[0]) / 2 : 10;
+  const P = [[xs[0] - gap, y(st.g[0])], ...xs.map((px, i) => [px, y(st.g[i])]), [xs[n - 1] + gap, y(st.g[n - 1])]];
+  x.globalAlpha = .25; x.strokeStyle = col; x.lineWidth = 1; x.setLineDash([3, 4]); x.beginPath(); x.moveTo(P[0][0], mid); x.lineTo(P[P.length - 1][0], mid); x.stroke(); x.setLineDash([]);
+  x.beginPath(); x.moveTo(P[0][0], P[0][1]);
+  for (let i = 0; i < P.length - 1; i++) { // smooth curve through every band (Catmull-Rom)
+    const a = P[i - 1] || P[i], b = P[i], d = P[i + 1], e = P[i + 2] || d;
+    x.bezierCurveTo(b[0] + (d[0] - a[0]) / 6, b[1] + (d[1] - a[1]) / 6, d[0] - (e[0] - b[0]) / 6, d[1] - (e[1] - b[1]) / 6, d[0], d[1]);
+  }
+  x.globalAlpha = 1; x.lineWidth = 2.5; x.lineJoin = x.lineCap = 'round'; x.stroke();
+  x.lineTo(P[P.length - 1][0], mid); x.lineTo(P[0][0], mid); x.closePath(); x.globalAlpha = .14; x.fillStyle = col; x.fill(); x.globalAlpha = 1;
+}
+
+// undo-timer: a ring next to Undo runs down while there's still time to press it.
+export function undoRing(toastEl, ms) {
+  if (calm()) return;
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('class', 'toast-ring'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<circle cx="10" cy="10" r="7.5"/><circle class="m" cx="10" cy="10" r="7.5" pathLength="100"/>';
+  toastEl.querySelector('.toast-btn')?.before(s);
+  s.querySelector('.m').animate([{ strokeDashoffset: 0 }, { strokeDashoffset: 100 }], { duration: ms, easing: 'linear', fill: 'forwards' });
+}
+
+// dust-away: a song you remove sweeps away to the side, and the songs below close the gap.
+// Call before the list changes, then call the result after it (like reorder).
+export function leave(box, sel, gone) {
+  const after = reorder(box, sel); if (calm()) return after;
+  const t = box.getBoundingClientRect(), ghosts = [];
+  box.querySelectorAll(sel).forEach(x => {
+    if (!gone.has(x.dataset.uri)) return;
+    const r = x.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
+    const g = x.cloneNode(true); g.removeAttribute('data-uri'); g.removeAttribute('data-idx'); g.classList.add('mo-gone');
+    Object.assign(g.style, { position: 'absolute', left: r.left - t.left + 'px', top: r.top - t.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0, gridTemplateColumns: getComputedStyle(x).gridTemplateColumns });
+    ghosts.push(g);
+  });
+  if (!ghosts.length) return after;
+  const pos = box.style.position; if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+  box.append(...ghosts); let left = ghosts.length;
+  ghosts.forEach(g => g.animate([{ opacity: 1, transform: 'none', clipPath: 'inset(0 0 0 0)' }, { opacity: .6, transform: 'translateX(-10px)', clipPath: 'inset(0 0 0 30%)', offset: .45 }, { opacity: 0, transform: 'translateX(-36px)', clipPath: 'inset(0 0 0 100%)' }], { duration: 460, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = () => { g.remove(); if (!--left) box.style.position = pos; });
+  return after;
+}
+
+// odometer: numbers roll up into place, one digit after another. The real number stays where it is
+// (only hidden while it rolls), so nothing on the page moves or changes size.
+export function roll(els) {
+  if (calm()) return;
+  [...els].forEach((el, n) => {
+    const node = [...el.childNodes].find(c => c.nodeType === 3 && /\d/.test(c.textContent)); if (!node || !el.offsetWidth) return;
+    const txt = node.textContent, base = el.getBoundingClientRect(), rg = document.createRange(), cells = [], strips = [];
+    for (let i = 0; i < txt.length; i++) {
+      rg.setStart(node, i); rg.setEnd(node, i + 1); const r = rg.getBoundingClientRect(); if (!r.width) continue;
+      const d = document.createElement('span'), num = /\d/.test(txt[i]);
+      Object.assign(d.style, { left: r.left - base.left - el.clientLeft + 'px', top: r.top - base.top - el.clientTop + 'px', width: r.width + 'px', height: r.height + 'px', lineHeight: r.height + 'px' });
+      if (num) { const s = document.createElement('span'); s.textContent = '0\n1\n2\n3\n4\n5\n6\n7\n8\n9'; d.append(s); strips.push([s, +txt[i], r.height]); } else d.textContent = txt[i];
+      cells.push(d);
+    }
+    if (!strips.length) return;
+    const hide = document.createElement('span'), box = document.createElement('span'), pos = el.style.position;
+    hide.className = 'mo-odo-t'; box.className = 'mo-odo'; box.setAttribute('aria-hidden', 'true'); box.append(...cells);
+    el.replaceChild(hide, node); hide.append(node); if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; el.append(box);
+    let left = strips.length;
+    const end = () => { if (--left) return; box.remove(); if (hide.isConnected) hide.replaceWith(node); el.style.position = pos; };
+    strips.forEach(([s, v, h], k) => { const a = s.animate([{ transform: 'none' }, { transform: `translateY(${-v * h}px)` }], { duration: 900 + v * 40, delay: n * 70 + k * 60, easing: 'cubic-bezier(.2,1,.2,1)', fill: 'both' }); a.onfinish = a.oncancel = end; });
+  });
+}
+
+// Sleep timer: a thin line under the moon button shrinks as the time runs out. It runs by itself on the
+// compositor, so nothing ticks in the app while you wait.
+export function drain(el, t) {
+  if (!el) return; el.getAnimations().forEach(a => a.cancel());
+  if (!t?.total) { el.style.transform = 'scaleX(0)'; return; }
+  const f = Math.max(0, Math.min(1, t.left / t.total)); el.style.transform = `scaleX(${f})`;
+  if (!still.matches && !document.documentElement.classList.contains('lite')) el.animate([{ transform: `scaleX(${f})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, t.left), easing: 'linear', fill: 'forwards' });
+}

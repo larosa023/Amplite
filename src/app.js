@@ -1,5 +1,5 @@
 import { glassDrop } from './glassdrop.js';
-import { BARS, coverSpot, dropCover, flipIn, heading, heart, initScrollNames, initTilt, joinPlaylist, landCover, pageIn, pill, playPause, rememberCover, reorder, riseFull, rollIn, sing, singTime, sinkFull, slideArt, speaker, wash, wipe } from './motion.js';
+import { BARS, coverSpot, drain, dropCover, eqShape, flipIn, heading, heart, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, playPause, rememberCover, reorder, riseFull, rollIn, sing, singTime, sinkFull, slideArt, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -150,7 +150,8 @@ function toast(msg, action, ms) {
     t.append(b);
   }
   t.classList.toggle('has-action', acts.length > 0); t.classList.add('show');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms || (acts.length ? 7000 : 3600));
+  const life = ms || (acts.length ? 7000 : 3600); if (acts.length) undoRing(t, life);
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), life);
 }
 
 /* ---------------- auth (PKCE) ---------------- */
@@ -1062,6 +1063,7 @@ function fadeLevel(f) {
 function renderSleep(left) {
   const b = $('#sleepBtn'); if (!b) return;
   b.classList.toggle('on', !!left); b.querySelector('.sleep-left').textContent = left || '';
+  drain(b.querySelector('.sleep-bar'), left && SLEEP?.timing?.());
   b.title = !left ? 'Sleep timer' : left === 'Song' ? 'Sleep timer: stops when this song ends' : `Sleep timer: ${left} left`;
 }
 async function sleepTimer() {
@@ -3188,7 +3190,8 @@ async function removeTracks(li, list) {
   const before = { orig: L.orig, tracks: L.tracks };
   const keep = x => !gone.has(x.uri);
   L.orig = L.orig.filter(keep); L.tracks = L.tracks === before.orig ? L.orig : L.tracks.filter(keep);
-  clearSel(); renumberList(); setPlCount(L.orig.length);
+  const box = $(`.tracks[data-list="${li}"]`), slid = box && leave(box, '.trow', gone);
+  clearSel(); renumberList(); setPlCount(L.orig.length); slid?.();
   try {
     for (let i = 0; i < uris.length; i += 100) await removeFromPlaylist(pl.id, uris.slice(i, i + 100));
     const undo = restore.every(r => r.copies === 1) ? { label: 'Undo', run: () => undoRemove(pl, restore) } : null;
@@ -5316,6 +5319,7 @@ function eqHTML() {
     </div>
     <p class="eq-note"></p>`;
 }
+let eqGlide = false; // a preset was just picked: the sliders glide to it
 function syncEq() {
   const e = CFG.eq, docs = [ampEl, $('#setPanes')].filter(Boolean);
   for (const root of docs) {
@@ -5325,8 +5329,9 @@ function syncEq() {
     $$('[data-eqk="preamp"]', root).forEach(i => { i.value = e.preamp; i.title = `Preamp ${e.preamp} dB`; });
     $$('[data-eqi]', root).forEach(i => { i.value = e.gains[+i.dataset.eqi]; i.title = `${EQ_BANDS[+i.dataset.eqi]} Hz: ${e.gains[+i.dataset.eqi]} dB`; });
     $$('.eq-note', root).forEach(n => { n.textContent = eqAvailable() ? '' : 'The equalizer works with the built-in engine. It’s off while Amplite plays through the web player or the Spotify app.'; });
-    $$('.amp-eq, .eq-wrap', root).forEach(w => w.classList.toggle('eq-disabled', !eqAvailable() || !e.enabled));
+    $$('.amp-eq, .eq-wrap', root).forEach(w => { w.classList.toggle('eq-disabled', !eqAvailable() || !e.enabled); eqShape(w, e.gains, eqGlide, w.classList.contains('eq-wrap')); });
   }
+  eqGlide = false;
   A.eqBtn?.classList.toggle('on', CFG.amp.eqOpen);
 }
 function bindEq(root) {
@@ -5339,7 +5344,7 @@ function bindEq(root) {
     const t = e.target;
     if (t.dataset.eqk === 'enabled') setK('eq.enabled', t.checked);
     else if (t.dataset.eqk === 'auto') setK('eq.auto', t.checked);
-    else if (t.dataset.eqk === 'preset' && EQ_PRESETS[t.value]) { CFG.eq.gains = [...EQ_PRESETS[t.value][1]]; CFG.eq.enabled = true; setK('eq.preset', t.value); }
+    else if (t.dataset.eqk === 'preset' && EQ_PRESETS[t.value]) { CFG.eq.gains = [...EQ_PRESETS[t.value][1]]; CFG.eq.enabled = true; eqGlide = true; setK('eq.preset', t.value); }
   });
   root.addEventListener('dblclick', e => { const t = e.target.closest('[data-eqi]'); if (t) { const g = [...CFG.eq.gains]; g[+t.dataset.eqi] = 0; CFG.eq.preset = 'custom'; setK('eq.gains', g); } });
 }
