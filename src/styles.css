@@ -1875,20 +1875,34 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 .toast-ok * { stroke-dasharray:1; }
 .toast:has(.toast-ok):not(.has-action) { display:flex; align-items:center; }
 .toast.has-action .toast-ok { margin-right:-6px; }
-/* Progress bar styles besides the wave (Settings → General → Motion). None of these move. */
-:is([data-bar="pill"], [data-bar="bars"], [data-bar="segments"], [data-bar="knob"]).mo-wavy .wv-wrap::after { display:none; } /* no white tick */
-/* Pill: a thick, rounded bar */
-[data-bar="pill"].mo-wavy :is(#seek, .lk-bar) { height:8px; border-radius:4px; }
-[data-bar="pill"].mo-wavy .fs-bar::before { height:8px; border-radius:4px; }
-[data-bar="pill"] .wv::before { top:3px; height:8px; border-radius:4px; }
-/* Bars: the part you've heard is a row of little bars of different heights */
+/* Progress bar styles (Settings → General → Motion → Progress bar). Wave and the last two move; the rest are still. */
+.mo-wavy:not([data-bar="wave"]) .wv-wrap::after { display:none; } /* the white tick is only for the wave */
+/* track thickness */
+:is([data-bar="pill"]).mo-wavy :is(#seek, .lk-bar) { height:8px; border-radius:4px; }
+:is([data-bar="pill"]).mo-wavy .fs-bar::before { height:8px; border-radius:4px; }
+:is([data-bar="rail"], [data-bar="thin"], [data-bar="knob"], [data-bar="neon"]).mo-wavy :is(#seek, .lk-bar) { height:2px; }
+:is([data-bar="rail"], [data-bar="thin"], [data-bar="knob"], [data-bar="neon"]).mo-wavy .fs-bar::before { height:2px; }
+/* fills */
+:is([data-bar="pill"], [data-bar="rail"]) .wv::before { top:3px; height:8px; border-radius:4px; }
+:is([data-bar="thin"], [data-bar="knob"], [data-bar="neon"]) .wv::before { top:6px; height:2px; }
+[data-bar="knob"] .wv, [data-bar="neon"] .wv, [data-bar="glow"] .wv { overflow:visible; }
+[data-bar="knob"] .wv b { left:auto; right:-8px; top:-1px; bottom:auto; width:16px; height:16px; border-radius:50%; -webkit-mask:none; mask:none; background:var(--bg, #000); box-shadow:inset 0 0 0 3px var(--wvc), 0 1px 4px #0006; opacity:1; transform:none; }
 [data-bar="bars"] .wv::before { opacity:0; }
 [data-bar="bars"] .wv b { left:0; right:0; opacity:1; transform:none; -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='14'%3E%3Cg fill='%23000'%3E%3Crect x='0' y='5' width='2' height='4' rx='1'/%3E%3Crect x='4' y='2' width='2' height='10' rx='1'/%3E%3Crect x='8' y='4' width='2' height='6' rx='1'/%3E%3Crect x='12' y='0' width='2' height='14' rx='1'/%3E%3Crect x='16' y='3' width='2' height='8' rx='1'/%3E%3Crect x='20' y='5' width='2' height='4' rx='1'/%3E%3Crect x='24' y='1' width='2' height='12' rx='1'/%3E%3Crect x='28' y='4' width='2' height='6' rx='1'/%3E%3Crect x='32' y='2' width='2' height='10' rx='1'/%3E%3Crect x='36' y='5' width='2' height='4' rx='1'/%3E%3Crect x='40' y='3' width='2' height='8' rx='1'/%3E%3Crect x='44' y='1' width='2' height='12' rx='1'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 48px 14px repeat-x; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='14'%3E%3Cg fill='%23000'%3E%3Crect x='0' y='5' width='2' height='4' rx='1'/%3E%3Crect x='4' y='2' width='2' height='10' rx='1'/%3E%3Crect x='8' y='4' width='2' height='6' rx='1'/%3E%3Crect x='12' y='0' width='2' height='14' rx='1'/%3E%3Crect x='16' y='3' width='2' height='8' rx='1'/%3E%3Crect x='20' y='5' width='2' height='4' rx='1'/%3E%3Crect x='24' y='1' width='2' height='12' rx='1'/%3E%3Crect x='28' y='4' width='2' height='6' rx='1'/%3E%3Crect x='32' y='2' width='2' height='10' rx='1'/%3E%3Crect x='36' y='5' width='2' height='4' rx='1'/%3E%3Crect x='40' y='3' width='2' height='8' rx='1'/%3E%3Crect x='44' y='1' width='2' height='12' rx='1'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 48px 14px repeat-x; }
-/* Segments: the part you've heard is a row of small blocks, like a level meter */
 [data-bar="segments"] .wv::before { top:3px; height:8px; border-radius:0; -webkit-mask:repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 9px); mask:repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 9px); }
-/* Knob: a fine line with a big round knob where the song is */
-[data-bar="knob"].mo-wavy :is(#seek, .lk-bar) { height:2px; }
-[data-bar="knob"].mo-wavy .fs-bar::before { height:2px; }
-[data-bar="knob"] .wv { overflow:visible; }
-[data-bar="knob"] .wv::before { top:6px; height:2px; }
-[data-bar="knob"] .wv b { left:auto; right:-8px; top:-1px; bottom:auto; width:16px; height:16px; border-radius:50%; -webkit-mask:none; mask:none; background:var(--bg, #000); box-shadow:inset 0 0 0 3px var(--wvc), 0 1px 4px #0006; opacity:1; transform:none; }
+[data-bar="dots"] .wv::before { top:4px; height:6px; border-radius:0; -webkit-mask:radial-gradient(circle at 3px 3px, #000 2.4px, transparent 3px) 0 0 / 9px 6px repeat-x; mask:radial-gradient(circle at 3px 3px, #000 2.4px, transparent 3px) 0 0 / 9px 6px repeat-x; }
+[data-bar="dashes"] .wv::before { -webkit-mask:repeating-linear-gradient(90deg, #000 0 14px, transparent 14px 19px); mask:repeating-linear-gradient(90deg, #000 0 14px, transparent 14px 19px); }
+[data-bar="gradient"] .wv::before { top:4px; height:6px; border-radius:3px; background:linear-gradient(90deg, var(--viz-lo, var(--wvc)), var(--viz-mid, var(--wvc)), var(--viz-hi, var(--wvc))); }
+.fs-bar .wv { --wvc2:#ffffff70; }
+[data-bar="neon"] .wv::before { box-shadow:0 0 4px var(--wvc), 0 0 10px var(--wvc); }
+[data-bar="glow"] .wv b { left:auto; right:-11px; top:-4px; bottom:auto; width:22px; height:22px; border-radius:50%; -webkit-mask:none; mask:none; background:radial-gradient(circle, var(--wvc) 0 18%, color-mix(in srgb, var(--wvc) 45%, transparent) 30%, transparent 68%); opacity:1; transform:none; }
+/* Shimmer: a sheen of light runs along the part you've heard while music plays */
+[data-bar="shimmer"] .wv b { right:auto; top:5px; bottom:auto; width:45%; height:4px; border-radius:2px; -webkit-mask:none; mask:none; background:linear-gradient(90deg, transparent, #ffffffd0 50%, transparent); transform:translateX(-100%); }
+.mo-wavy[data-bar="shimmer"].is-playing .wv b { opacity:1; animation:barShine 2.8s cubic-bezier(.45,0,.3,1) infinite; }
+@keyframes barShine { 0% { transform:translateX(-100%); } 55%, 100% { transform:translateX(230%); } }
+/* Flow: the part you've heard streams with color while music plays */
+[data-bar="flow"] .wv { clip-path:inset(5px 0 5px 0 round 2px); --wvc2:var(--viz-mid, color-mix(in srgb, var(--wvc), #fff 45%)); }
+[data-bar="flow"] .wv b { left:0; right:auto; top:5px; bottom:auto; width:max(200%, 240px); height:4px; -webkit-mask:none; mask:none; background:repeating-linear-gradient(90deg, var(--wvc), var(--wvc2) 60px, var(--wvc) 120px); transform:none; }
+.mo-wavy[data-bar="flow"].is-playing .wv::before { opacity:0; }
+.mo-wavy[data-bar="flow"].is-playing .wv b { opacity:1; animation:barFlow 2.4s linear infinite; }
+@keyframes barFlow { to { transform:translateX(-120px); } }

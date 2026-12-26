@@ -66,6 +66,7 @@ const AMP_DEFAULTS = {
 };
 const EQ_DEFAULTS = { enabled: false, preamp: 0, auto: true, preset: 'flat', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
 const DEFAULTS = { ui: { sideMin: false, lite: false, accent: '', closeToTray: true, startup: 'off', hwAccel: true, taskbar: true, discord: false, discordAppId: '', smartShuffle: true, radio: true, remote: false, deskLyrics: false, dlLocked: false, dlSize: 'm', dlLook: 'shadow', dlNext: true, dlKaraoke: true, wavy: true, barStyle: 'wave', tilt: true, pageMove: true, fsViz: 'off' }, eq: EQ_DEFAULTS, amp: AMP_DEFAULTS, audio: { bitrate: 320, normalise: false, source: 'auto', hideSpotify: true } };
+const BAR_STYLES = [['wave', 'Wave'], ['classic', 'Classic'], ['pill', 'Pill'], ['rail', 'Rail'], ['thin', 'Thin'], ['knob', 'Knob'], ['bars', 'Bars'], ['segments', 'Blocks'], ['dots', 'Dots'], ['dashes', 'Dashes'], ['gradient', 'Gradient'], ['neon', 'Neon'], ['glow', 'Glow'], ['shimmer', 'Shimmer'], ['flow', 'Flow']]; // progress bar styles, Settings → General → Motion
 const clone = o => JSON.parse(JSON.stringify(o));
 const CFG = (() => {
   const saved = store.get('cfg', {}) || {}, c = clone(DEFAULTS);
@@ -5386,8 +5387,9 @@ function applyUI() {
   if (IS_APP) window.amplite.setPrefs({ closeToTray: CFG.ui.closeToTray, startup: CFG.ui.startup, hwAccel: CFG.ui.hwAccel, taskbar: CFG.ui.taskbar, discord: CFG.ui.discord, discordAppId: CFG.ui.discordAppId });
   $('#app').classList.toggle('side-min', !!CFG.ui.sideMin);
   document.documentElement.classList.toggle('lite', !!CFG.ui.lite);
-  for (const [c, k] of [['mo-wavy', 'wavy'], ['mo-3d', 'tilt'], ['mo-pages', 'pageMove']]) document.documentElement.classList.toggle(c, CFG.ui[k] !== false && !CFG.ui.lite);
-  document.documentElement.dataset.bar = ['wave', 'pill', 'bars', 'segments', 'knob'].includes(CFG.ui.barStyle) ? CFG.ui.barStyle : 'wave';
+  for (const [c, k] of [['mo-3d', 'tilt'], ['mo-pages', 'pageMove']]) document.documentElement.classList.toggle(c, CFG.ui[k] !== false && !CFG.ui.lite);
+  document.documentElement.classList.toggle('mo-wavy', !CFG.ui.lite); // the progress bar style; lite mode keeps the plain bar
+  document.documentElement.dataset.bar = BAR_STYLES.some(([k]) => k === CFG.ui.barStyle) ? CFG.ui.barStyle : 'wave';
   glassDrop(S.lookId === 'glass' && !CFG.ui.lite);
   npBg(S.now?.album?.image || '');
   const t = $('#sideToggle'); if (t) t.title = (CFG.ui.sideMin ? 'Expand' : 'Collapse') + ' sidebar (Ctrl+B)';
@@ -5430,8 +5432,7 @@ function settingsHTML() {
         + seg('ui.dlLook', 'Look', [['shadow', 'Text only'], ['pill', 'Dark backdrop']])
         + sw('ui.dlKaraoke', 'Karaoke fill', 'The line fills in with your accent color as it’s sung')
         + sw('ui.dlNext', 'Show the next line', 'Smaller, underneath')) : '')
-      + grp('Motion', sw('ui.wavy', 'Styled progress bar', 'Off gives the plain bar')
-        + seg('ui.barStyle', 'Progress bar style', [['wave', 'Wave'], ['pill', 'Pill'], ['bars', 'Bars'], ['segments', 'Segments'], ['knob', 'Knob']])
+      + grp('Motion', seg('ui.barStyle', 'Progress bar', BAR_STYLES, 'Changes right away, so you can see it in the player below')
         + sw('ui.tilt', '3D covers', 'Covers lean toward the mouse and catch the light')
         + sw('ui.pageMove', 'Moving pages', 'Pages slide in from where you’re heading, and cards arrive one after another'))
       + grp('Performance', sw('ui.lite', 'Lite mode', 'Turns off animations, blur and shadows to save CPU/GPU')
