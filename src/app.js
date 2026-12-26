@@ -5387,7 +5387,7 @@ function applyUI() {
   $('#app').classList.toggle('side-min', !!CFG.ui.sideMin);
   document.documentElement.classList.toggle('lite', !!CFG.ui.lite);
   for (const [c, k] of [['mo-wavy', 'wavy'], ['mo-3d', 'tilt'], ['mo-pages', 'pageMove']]) document.documentElement.classList.toggle(c, CFG.ui[k] !== false && !CFG.ui.lite);
-  document.documentElement.dataset.bar = ['wave', 'glow', 'shimmer', 'flow'].includes(CFG.ui.barStyle) ? CFG.ui.barStyle : 'wave';
+  document.documentElement.dataset.bar = ['wave', 'plain', 'glass', 'dot', 'glow', 'shimmer', 'flow'].includes(CFG.ui.barStyle) ? CFG.ui.barStyle : 'wave';
   glassDrop(S.lookId === 'glass' && !CFG.ui.lite);
   npBg(S.now?.album?.image || '');
   const t = $('#sideToggle'); if (t) t.title = (CFG.ui.sideMin ? 'Expand' : 'Collapse') + ' sidebar (Ctrl+B)';
@@ -5431,7 +5431,7 @@ function settingsHTML() {
         + sw('ui.dlKaraoke', 'Karaoke fill', 'The line fills in with your accent color as it’s sung')
         + sw('ui.dlNext', 'Show the next line', 'Smaller, underneath')) : '')
       + grp('Motion', sw('ui.wavy', 'Moving progress bar', 'The part you’ve heard moves while music plays, and goes still when you pause')
-        + seg('ui.barStyle', 'Progress bar style', [['wave', 'Wave'], ['glow', 'Glow'], ['shimmer', 'Shimmer'], ['flow', 'Flow']])
+        + seg('ui.barStyle', 'Progress bar style', [['wave', 'Wave'], ['plain', 'Plain'], ['glass', 'Glass'], ['dot', 'Dot'], ['glow', 'Glow'], ['shimmer', 'Shimmer'], ['flow', 'Flow']])
         + sw('ui.tilt', '3D covers', 'Covers lean toward the mouse and catch the light')
         + sw('ui.pageMove', 'Moving pages', 'Pages slide in from where you’re heading, and cards arrive one after another'))
       + grp('Performance', sw('ui.lite', 'Lite mode', 'Turns off animations, blur and shadows to save CPU/GPU')

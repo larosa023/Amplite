@@ -1891,3 +1891,8 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 [data-bar="flow"] .wv b { left:0; right:auto; top:5px; bottom:auto; width:max(200%, 240px); height:4px; -webkit-mask:none; mask:none; background:repeating-linear-gradient(90deg, var(--wvc), var(--wvc2) 60px, var(--wvc) 120px); transform:none; }
 .mo-wavy[data-bar="flow"].is-playing .wv b { opacity:1; animation:barFlow 2.4s linear infinite; }
 @keyframes barFlow { to { transform:translateX(-120px); } }
+/* Calm styles that don't move: Plain (a solid bar), Glass (a glossy tube) and Dot (a round playhead) */
+[data-bar="glass"] .wv::before { top:4px; height:6px; border-radius:3px; background:linear-gradient(180deg, color-mix(in srgb, var(--wvc), #fff 50%), var(--wvc) 55%, color-mix(in srgb, var(--wvc), #000 18%)); box-shadow:inset 0 1px 0 #ffffff59; }
+[data-bar="dot"] .wv { overflow:visible; }
+[data-bar="dot"] .wv b { left:auto; right:-6px; top:1px; bottom:auto; width:12px; height:12px; border-radius:50%; -webkit-mask:none; mask:none; background:var(--wvc); box-shadow:0 1px 4px #0006; opacity:1; transform:none; }
+.mo-wavy[data-bar="dot"] .wv-wrap::after { display:none; }
