@@ -1862,3 +1862,16 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 .mo-copied { display:inline-flex; align-items:center; gap:5px; }
 .mo-copied svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
 .mo-copied path { stroke-dasharray:1; }
+/* ---- 1.40 animations ---- */
+/* Switches stretch while you press them, like a drop of liquid */
+.switch::after { transition:transform .2s cubic-bezier(.3,1.4,.4,1), width .18s cubic-bezier(.3,1.4,.4,1), background .15s; }
+.switch:has(input:active)::after { width:19px; }
+.switch:has(input:checked:active)::after { transform:translateX(11px); }
+/* Main buttons ripple from the press */
+.btn.primary, .pill-btn { position:relative; overflow:hidden; }
+.mo-ripple { position:absolute; border-radius:50%; background:currentColor; pointer-events:none; }
+/* A done notice starts with a drawn check */
+.toast-ok { width:17px; height:17px; flex:none; margin:-2px 8px -3px 0; vertical-align:-3px; fill:none; stroke:var(--accent); stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; filter:brightness(.85); }
+.toast-ok * { stroke-dasharray:1; }
+.toast:has(.toast-ok):not(.has-action) { display:flex; align-items:center; }
+.toast.has-action .toast-ok { margin-right:-6px; }

@@ -1,5 +1,5 @@
 import { glassDrop } from './glassdrop.js';
-import { BARS, bump, copied, coverSpot, drain, dropCover, eqShape, flipIn, heading, heart, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, rememberCover, reorder, riseFull, rollIn, sing, singTime, sinkFull, slideArt, speaker, undoRing, wash, wipe } from './motion.js';
+import { BARS, bump, copied, coverSpot, doneCheck, drain, dropCover, eqShape, flipIn, heading, heart, initRipple, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, rememberCover, reorder, riseFull, rollIn, shake, sing, singTime, sinkFull, slideArt, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -151,6 +151,7 @@ function toast(msg, action, ms) {
   }
   t.classList.toggle('has-action', acts.length > 0); t.classList.add('show');
   const life = ms || (acts.length ? 7000 : 3600); if (acts.length) undoRing(t, life);
+  if (/^(Saved|Created|Added|Backup saved)\b/.test(msg)) doneCheck(t);
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), life);
 }
 
@@ -3691,7 +3692,7 @@ function plError(e) {
 async function refreshPlaylists() { purgeCache(/\/me\/playlists/); await loadPlaylists(true); }
 async function savePlDialog() {
   const name = $('#plName').value.trim(), description = $('#plDesc').value.trim(), isPublic = $('#plPublic').checked;
-  if (!name) { $('#plName').focus(); return; }
+  if (!name) { $('#plName').focus(); shake($('#plName')); return; }
   $('#plSave').disabled = true;
   try {
     if (!plEditing) {
@@ -5922,7 +5923,7 @@ async function boot() {
   poll();
   schedulePoll();
   bindPrefetch();
-  initTilt(); initScrollNames();
+  initTilt(); initScrollNames(); initRipple();
   new ResizeObserver(drawListsSoon).observe($('#view'));
   setInterval(tickBar, 250);
   startViz();

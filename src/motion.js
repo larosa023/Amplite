@@ -386,3 +386,27 @@ export function copied(btn, ms = 1500) {
 
 // badge-bump: a count badge that goes up gives a little hop.
 export function bump(el) { if (!calm() && el?.offsetWidth) el.animate([{ transform: 'none' }, { transform: 'scale(1.35)', offset: .3 }, { transform: 'scale(.92)', offset: .6 }, { transform: 'none' }], { duration: 480, easing: 'ease-out' }); }
+
+// ---- 1.40 ----
+
+// press-ripple: main buttons send a ripple out from where you pressed. One listener for the whole app.
+export function initRipple() {
+  document.addEventListener('pointerdown', e => {
+    const b = e.button === 0 && !calm() ? e.target.closest?.('.btn.primary, .pill-btn') : null; if (!b || b.disabled) return;
+    const r = b.getBoundingClientRect(), d = Math.hypot(Math.max(e.clientX - r.left, r.right - e.clientX), Math.max(e.clientY - r.top, r.bottom - e.clientY)) * 2;
+    const w = document.createElement('i'); w.className = 'mo-ripple'; Object.assign(w.style, { left: e.clientX - r.left - d / 2 + 'px', top: e.clientY - r.top - d / 2 + 'px', width: d + 'px', height: d + 'px' });
+    b.append(w); w.animate([{ transform: 'scale(0)', opacity: .35 }, { transform: 'scale(1)', opacity: 0 }], { duration: 560, easing: 'cubic-bezier(.2,.6,.3,1)' }).onfinish = () => w.remove();
+  }, { passive: true, capture: true });
+}
+
+// check-draw: a notice that says something is done starts with a check that draws itself.
+export function doneCheck(toastEl) {
+  if (calm()) return;
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'toast-ok'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<circle cx="12" cy="12" r="10" pathLength="1"/><path d="M7 12.5l3.2 3.2L17 9" pathLength="1"/>'; toastEl.prepend(s);
+  const [c, p] = s.children, o = { easing: 'cubic-bezier(.6,0,.3,1)', fill: 'both' };
+  c.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { ...o, duration: 380, delay: 120 }); p.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { ...o, duration: 260, delay: 420 });
+}
+
+// error-shake: a field that can't be left empty shakes its head.
+export function shake(el) { if (!calm() && el) el.animate([{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(2px)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
