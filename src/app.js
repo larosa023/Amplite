@@ -1,5 +1,5 @@
 import { glassDrop } from './glassdrop.js';
-import { BARS, coverSpot, drain, dropCover, eqShape, flipIn, heading, heart, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, playPause, rememberCover, reorder, riseFull, rollIn, sing, singTime, sinkFull, slideArt, speaker, undoRing, wash, wipe } from './motion.js';
+import { BARS, bump, copied, coverSpot, drain, dropCover, eqShape, flipIn, heading, heart, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, rememberCover, reorder, riseFull, rollIn, sing, singTime, sinkFull, slideArt, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -2321,7 +2321,7 @@ const sinceStr = t => { const m = Math.round((Date.now() - t) / 60000); return m
 function nrUnseen(r = nrGet()) { const seen = new Set(r.seen), cut = Date.now() - 14 * 864e5; return r.items.filter(x => !seen.has(x.id) && relTime(x.date) >= cut).length; }
 function nrBadge() {
   const b = $('#nrBadge'); if (!b) return;
-  const n = nrUnseen(); b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n;
+  const n = nrUnseen(), up = n > (+b.dataset.n || 0); b.dataset.n = n; b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n; if (up && n) bump(b);
 }
 async function nrArtists(fresh = false) {
   const out = new Map();
@@ -3011,7 +3011,7 @@ function togglePin(o) {
   if (pins.some(p => pinKey(p) === k)) { savePins(pins.filter(p => pinKey(p) !== k)); toast(`Unpinned ${o.name}`); }
   else { savePins([...pins, o]); toast(`Pinned ${o.name} — it's at the top of the sidebar (Ctrl+${Math.min(pins.length + 1, 9)})`); }
   const b = $('[data-pin-toggle]');
-  if (b && S.heroPin) { const on = isPinned(S.heroPin); b.classList.toggle('on', on); b.title = on ? 'Unpin' : 'Pin to sidebar'; b.querySelector('span').textContent = on ? 'Pinned' : 'Pin'; }
+  if (b && S.heroPin) { const on = isPinned(S.heroPin); b.classList.toggle('on', on); b.title = on ? 'Unpin' : 'Pin to sidebar'; b.querySelector('span').textContent = on ? 'Pinned' : 'Pin'; pinPop(b, on); }
 }
 const openPin = p => p.type === 'liked' ? navigate('liked') : navigate(p.type, p.id);
 function renderPins() {
@@ -5672,7 +5672,7 @@ function bindSettings(root) {
     if (e.target.closest('#aboutNew')) { closeSettings(); whatsNew(true); return; }
     if (e.target.closest('#lfmConnect')) { lastfmConnect(); return; }
     if (e.target.closest('#remoteReset')) { window.amplite.remote('reset').then(renderRemote); return; }
-    if (e.target.closest('#remoteCopy')) { navigator.clipboard.writeText($('#remoteUrl')?.textContent || '').then(() => toast('Link copied')); return; }
+    if (e.target.closest('#remoteCopy')) { navigator.clipboard.writeText($('#remoteUrl')?.textContent || '').then(() => copied($('#remoteCopy'))); return; }
     if (e.target.closest('#lfmDisconnect')) { window.amplite.lastfm('disconnect').then(r => renderLastfm(r.state)); return; }
     if (e.target.closest('#lfmEdit')) { renderLastfm(null, true); return; }
     if (e.target.closest('#engRetry')) { store.del(refusedKey()); store.del(webKey()); S.lastMode = playMode(); window.amplite.engineRestart(); renderEngine(); updatePlayerUI(); toast('Trying the built-in engine again…'); }
@@ -5799,7 +5799,7 @@ function showLogin(err, openSetup) {
 }
 function bindLoginSetup() {
   $('#copyRedirect').onclick = async () => {
-    try { await navigator.clipboard.writeText(REDIRECT_URI); $('#copyRedirect').textContent = 'Copied'; setTimeout(() => { $('#copyRedirect').textContent = 'Copy'; }, 1500); } catch {}
+    try { await navigator.clipboard.writeText(REDIRECT_URI); copied($('#copyRedirect')); } catch {}
   };
   $('#cidForm').onsubmit = e => {
     e.preventDefault();

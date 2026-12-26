@@ -362,3 +362,27 @@ export function drain(el, t) {
   const f = Math.max(0, Math.min(1, t.left / t.total)); el.style.transform = `scaleX(${f})`;
   if (!still.matches && !document.documentElement.classList.contains('lite')) el.animate([{ transform: `scaleX(${f})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, t.left), easing: 'linear', fill: 'forwards' });
 }
+
+// star-pop: pinning pops the pin with a little burst; unpinning lets it dip.
+export function pinPop(btn, on) {
+  const ic = btn?.querySelector('svg'); if (!ic || calm() || !btn.offsetWidth) return;
+  if (!on) return void ic.animate([{ transform: 'none' }, { transform: 'translateY(3px) rotate(-18deg)', offset: .4 }, { transform: 'none' }], { duration: 420, easing: OUT });
+  ic.animate([{ transform: 'none' }, { transform: 'scale(1.45) rotate(-12deg)', offset: .35 }, { transform: 'none' }], { duration: 520, easing: POP });
+  const s = ic.getBoundingClientRect(), b = btn.getBoundingClientRect(), box = document.createElement('span'); box.className = 'mo-burst';
+  Object.assign(box.style, { left: s.left - b.left + s.width / 2 + 'px', top: s.top - b.top + s.height / 2 + 'px' });
+  for (let i = 0; i < 6; i++) box.append(document.createElement('i'));
+  btn.append(box);
+  [...box.children].forEach((d, i) => { const a = i / 6 * Math.PI * 2 - Math.PI / 2; d.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * 16}px), calc(-50% + ${Math.sin(a) * 16}px)) scale(.2)`, opacity: 0 }], { duration: 520, delay: 90, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both' }); });
+  setTimeout(() => box.remove(), 700);
+}
+
+// copy-check: the button draws a check and says Copied, then goes back.
+export function copied(btn, ms = 1500) {
+  if (!btn) return; clearTimeout(btn._cp); const was = btn._was ??= btn.innerHTML;
+  if (calm()) btn.textContent = 'Copied';
+  else { btn.innerHTML = '<span class="mo-copied"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1"/></svg>Copied</span>'; btn.querySelector('path').animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 320, delay: 60, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'both' }); btn.firstChild.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: OUT }); }
+  btn._cp = setTimeout(() => { btn.innerHTML = was; btn._was = null; if (!calm()) btn.firstChild?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 200 }); }, ms);
+}
+
+// badge-bump: a count badge that goes up gives a little hop.
+export function bump(el) { if (!calm() && el?.offsetWidth) el.animate([{ transform: 'none' }, { transform: 'scale(1.35)', offset: .3 }, { transform: 'scale(.92)', offset: .6 }, { transform: 'none' }], { duration: 480, easing: 'ease-out' }); }
