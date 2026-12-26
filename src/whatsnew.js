@@ -1,6 +1,19 @@
+import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.39.0': [
+    ['In Settings → Equalizer, a curve shows the shape of your EQ, and picking a preset springs the sliders and the curve to it'],
+    ['When a notice offers Undo, a ring next to it runs down so you can see how long you have'],
+    ['A song you remove from a playlist sweeps away, and the songs below slide up to close the gap'],
+    ['On Stats, the big numbers roll into place when the page opens or you change the range'],
+    ['With the sleep timer on, a thin line under the moon shrinks as the time runs out'],
+    ['Pinning an album, playlist or artist pops the pin with a little burst'],
+    ['Copy buttons draw a check and say Copied'],
+    ['The New releases count in the sidebar gives a little hop when it goes up'],
+    ['The version number on this card rolls up after an update'],
+    ['They’re off in lite mode, and when Windows is set to show fewer animations'],
+  ],
   '1.38.0': [
     ['Full screen opens from the cover: it lifts out of the page and grows into place, then flies back when you close it'],
     ['Four full screen visuals in your album’s colors: silk ribbon, flow lines, kaleidoscope and a city at night. Press V, or the sparkle button, to switch between them'],
@@ -234,7 +247,7 @@ export function showNotes(ctx, versions, cur) {
     <div class="wn-body">${versions.map((v, i) => `${versions.length > 1 ? `<h4>${ctx.esc(v)}</h4>` : ''}<ul>${NOTES[v].map(([t, go]) => `<li>${go ? `<a data-wn-go="${ctx.esc(go)}">${ctx.esc(t)}</a>` : ctx.esc(t)}</li>`).join('')}</ul>`).join('')}</div>
     <footer><button class="btn primary" data-wn="close">Got it</button></footer>`;
   document.body.append(el);
-  requestAnimationFrame(() => el.classList.add('show'));
+  requestAnimationFrame(() => { el.classList.add('show'); roll(el.querySelectorAll('header small')); }); // the version number rolls up
   const close = () => { el.classList.remove('show'); setTimeout(() => el.remove(), 250); };
   el.onclick = e => {
     if (e.target.closest('[data-wn="close"]')) return close();

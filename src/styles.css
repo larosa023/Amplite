@@ -1854,3 +1854,11 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 .sleep-bar { display:none; }
 #sleepBtn.on .sleep-bar { display:block; position:absolute; left:7px; right:7px; bottom:3px; height:2px; border-radius:1px; background:currentColor; opacity:.6; transform-origin:left center; transform:scaleX(0); pointer-events:none; }
 @media (prefers-reduced-motion: reduce) { .toast { transition:opacity .2s; } }
+/* Pin pops with a burst */
+.pin-btn { position:relative; }
+.mo-burst { position:absolute; width:0; height:0; pointer-events:none; }
+.mo-burst i { position:absolute; left:0; top:0; width:4px; height:4px; border-radius:50%; background:var(--accent); }
+/* Copy draws a check */
+.mo-copied { display:inline-flex; align-items:center; gap:5px; }
+.mo-copied svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+.mo-copied path { stroke-dasharray:1; }
