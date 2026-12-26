@@ -1778,8 +1778,8 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 .wv b { position:absolute; left:-26px; right:-26px; top:0; bottom:0; background:var(--wvc); opacity:0; transform:scaleY(.2); transition:opacity .3s, scale .3s;
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='14'%3E%3Cpath d='M-6.5 7Q0 -1 6.5 7T19.5 7T32.5 7' fill='none' stroke='%23000' stroke-width='3.4'/%3E%3C/svg%3E") 0 0 / 26px 14px repeat-x; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='14'%3E%3Cpath d='M-6.5 7Q0 -1 6.5 7T19.5 7T32.5 7' fill='none' stroke='%23000' stroke-width='3.4'/%3E%3C/svg%3E") 0 0 / 26px 14px repeat-x; }
 .mo-wavy .wv { display:block; }
-.mo-wavy.is-playing .wv::before { opacity:0; }
-.mo-wavy.is-playing .wv b { opacity:1; transform:none; animation:wvGo 2.2s steps(44) infinite; } /* 20 small steps a second: looks the same, and glass behind it redraws far less */
+.mo-wavy:is([data-bar="wave"], [data-bar="flow"]).is-playing .wv::before { opacity:0; }
+.mo-wavy[data-bar="wave"].is-playing .wv b { opacity:1; transform:none; animation:wvGo 2.2s steps(44) infinite; } /* 20 small steps a second: looks the same, and glass behind it redraws far less */
 @keyframes wvGo { from { transform:none; } to { transform:translateX(26px); } }
 .mo-wavy #seek { background:linear-gradient(to right, transparent var(--p, 0%), color-mix(in srgb, var(--text) 22%, transparent) var(--p, 0%)) !important; }
 .mo-wavy .lk-bar { background:linear-gradient(to right, transparent var(--p, 0%), color-mix(in srgb, var(--text) 18%, transparent) var(--p, 0%)) !important; }
@@ -1875,3 +1875,19 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 .toast-ok * { stroke-dasharray:1; }
 .toast:has(.toast-ok):not(.has-action) { display:flex; align-items:center; }
 .toast.has-action .toast-ok { margin-right:-6px; }
+/* Progress bar styles besides the wave (Settings → General → Motion). Each moves only while music plays. */
+/* Glow: a soft light breathes at the playhead */
+[data-bar="glow"] .wv { overflow:visible; }
+[data-bar="glow"] .wv b { left:auto; right:-11px; top:-4px; bottom:auto; width:22px; height:22px; border-radius:50%; -webkit-mask:none; mask:none; background:radial-gradient(circle, var(--wvc) 0 18%, color-mix(in srgb, var(--wvc) 45%, transparent) 30%, transparent 68%); transform:scale(.4); }
+.mo-wavy[data-bar="glow"].is-playing .wv b { opacity:1; animation:barGlow 1.8s ease-in-out infinite; }
+@keyframes barGlow { 0%, 100% { transform:scale(.75); opacity:.55; } 50% { transform:scale(1.15); opacity:1; } }
+/* Shimmer: a sheen of light runs along the part you've heard */
+[data-bar="shimmer"] .wv b { right:auto; top:5px; bottom:auto; width:45%; height:4px; border-radius:2px; -webkit-mask:none; mask:none; background:linear-gradient(90deg, transparent, #ffffffd0 50%, transparent); transform:translateX(-100%); }
+.mo-wavy[data-bar="shimmer"].is-playing .wv b { opacity:1; animation:barShine 2.8s cubic-bezier(.45,0,.3,1) infinite; }
+@keyframes barShine { 0% { transform:translateX(-100%); } 55%, 100% { transform:translateX(230%); } }
+/* Flow: the part you've heard is a band of color that slowly streams along */
+[data-bar="flow"] .wv { clip-path:inset(5px 0 5px 0 round 2px); --wvc2:var(--viz-mid, color-mix(in srgb, var(--wvc), #fff 45%)); }
+.fs-bar .wv { --wvc2:#ffffff70; }
+[data-bar="flow"] .wv b { left:0; right:auto; top:5px; bottom:auto; width:max(200%, 240px); height:4px; -webkit-mask:none; mask:none; background:repeating-linear-gradient(90deg, var(--wvc), var(--wvc2) 60px, var(--wvc) 120px); transform:none; }
+.mo-wavy[data-bar="flow"].is-playing .wv b { opacity:1; animation:barFlow 2.4s linear infinite; }
+@keyframes barFlow { to { transform:translateX(-120px); } }
