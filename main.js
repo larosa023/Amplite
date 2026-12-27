@@ -35,6 +35,9 @@ if (prefs.hwAccel === false) app.disableHardwareAcceleration(); // saves the GPU
 // is covered and stop painting it (the mini amp froze). Turning that detection off keeps it live.
 app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,SpareRendererForSitePerProcess,CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('disk-cache-size', String(64 * 1024 * 1024));
+// A smaller young-generation heap in V8: short-lived objects are swept up sooner instead of piling up
+// to 16 MB per half before each sweep. Costs a little more garbage-collection work, saves memory.
+app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=4');
 const startupMode = (process.argv.find(a => a.startsWith('--startup=')) || '').split('=')[1] || 'normal';
 let quitting = false;
 app.on('before-quit', () => { quitting = true; });
@@ -797,6 +800,20 @@ ipcMain.handle('lastfm', async (_e, action, a = {}) => {
     if (action === 'on') L.setOn(a.on);
     return { ok: true, state: L.state() };
   } catch (e) { return { ok: false, error: e.message, state: L.state() }; }
+});
+// How much memory Amplite is using, added up like Task Manager's Memory column (private memory of
+// every Amplite process), plus the audio engine. Shown in Settings → About.
+ipcMain.handle('mem-usage', async () => {
+  let kb = 0;
+  for (const m of app.getAppMetrics()) kb += m.memory?.privateBytes || m.memory?.workingSetSize || 0;
+  let engineKb = 0;
+  const pid = engine?.proc?.pid;
+  if (pid && process.platform === 'win32') {
+    engineKb = await new Promise(res => require('child_process').execFile('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 3000 }, (err, out) => {
+      const m = !err && /"([\d.,\s]+) K"\s*$/.exec(String(out).trim()); res(m ? +m[1].replace(/[^\d]/g, '') : 0);
+    }));
+  }
+  return { mb: Math.round(kb / 1024), engineMb: Math.round(engineKb / 1024) };
 });
 ipcMain.handle('app-info', () => ({ version: app.getVersion(), packaged: app.isPackaged, os: `${process.platform} ${process.getSystemVersion?.() || ''} ${process.arch}`, electron: process.versions.electron, mem: Math.round(process.memoryUsage().rss / 1e6) }));
 ipcMain.on('update-check', () => {

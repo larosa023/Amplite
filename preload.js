@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('amplite', {
   onMedia: cb => ipcRenderer.on('media', (_e, cmd) => cb(cmd)),
   onWindowVisible: cb => ipcRenderer.on('win-visible', (_e, v) => cb(v)),
   info: () => ipcRenderer.invoke('app-info'),
+  memUsage: () => ipcRenderer.invoke('mem-usage'),
   checkUpdate: () => ipcRenderer.send('update-check'),
   installUpdate: () => ipcRenderer.send('update-install'),
   onUpdate: cb => ipcRenderer.on('update', (_e, s) => cb(s)),

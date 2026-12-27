@@ -225,6 +225,8 @@ function swrRefresh(url, path, opts) {
   }).catch(() => {});
 }
 const purgeCache = re => { for (const k of apiCache.keys()) if (re.test(k)) apiCache.delete(k); };
+// Replies older than two minutes are never used again (except a few kept for a quick start), so let them go.
+setInterval(() => { const now = Date.now(); for (const [k, v] of apiCache) if (now - v.t > 120000 && !SWR.test(k)) apiCache.delete(k); }, 60000);
 // Spotify rate limit. A 429 says how long to back off; nothing in Amplite waits that out any more.
 // Background lookups (suggestions, stats) are spaced out, and stop entirely while Spotify says to.
 const RL = { until: 0, chain: Promise.resolve(), told: 0, errors: [] };
@@ -295,7 +297,9 @@ async function apiFetch(url, path, { method, body, raw, query, fresh, bg }, retr
   }
   if (RL.strikes && Date.now() > RL.until) RL.strikes = 0; // calm again
   const text = await r.text();
-  let data = null; try { data = text ? JSON.parse(text) : null; } catch {}
+  // Every track and album comes with a list of ~185 countries it's sold in. Amplite never uses it,
+  // and it's most of the size of a playlist page, so it's dropped as the reply is read.
+  let data = null; try { data = text ? JSON.parse(text, (k, v) => k === 'available_markets' ? undefined : v) : null; } catch {}
   if (!r.ok) {
     if (r.status >= 500 || r.status === 403) noteApiError(r.status, url);
     const e = new Error(data?.error?.message || `Spotify error ${r.status}`);
@@ -303,10 +307,10 @@ async function apiFetch(url, path, { method, body, raw, query, fresh, bg }, retr
   }
   if (cacheable(method, url)) {
     apiCache.set(url, { t: Date.now(), data });
-    if (apiCache.size > 250) { // keep memory flat over long sessions: drop expired, then oldest
+    if (apiCache.size > 120) { // keep memory flat over long sessions: drop expired, then oldest
       const now = Date.now();
       for (const [k, v] of apiCache) if (now - v.t > 120000) apiCache.delete(k);
-      while (apiCache.size > 200) apiCache.delete(apiCache.keys().next().value);
+      while (apiCache.size > 90) apiCache.delete(apiCache.keys().next().value);
     }
     if (SWR.test(url)) store.set('swr:' + url, { t: Date.now(), data });
   }
@@ -5571,7 +5575,7 @@ function settingsHTML() {
         + `<div class="set-row"><div class="lbl">Discord application ID<small>Discord needs an app to show the status under. Create one named <b>Amplite</b> at <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers/applications</a> → <b>New Application</b>, then copy its <b>Application ID</b> here.</small></div>
           <div class="ctl"><input class="set-text" id="discordId" placeholder="Application ID" spellcheck="false" autocomplete="off" maxlength="22"></div></div>
           <div class="set-row"><div class="lbl">Status</div><span class="muted" id="discordState">Off</span></div>`),
-    about: `<div class="about-logo"><span class="logo" data-logo></span><div><b>Amplite</b><span class="muted" id="aboutVer"></span></div></div>`
+    about: `<div class="about-logo"><span class="logo" data-logo></span><div><b>Amplite</b><span class="muted" id="aboutVer"></span>${IS_APP ? '<small class="muted about-mem" id="aboutMem"></small>' : ''}</div></div>`
       + grp('Help', `<div class="set-row"><div class="lbl">Something not working?<small>Saves a file with what’s going on (versions, devices, recent errors, engine log) to send for help. No passwords or tokens.</small></div><button class="btn ctl" id="aboutDiag">Save diagnostics…</button></div>
         ${IS_APP ? `<div class="set-row"><div class="lbl">Crash reports<small>Saved on this PC by themselves when something breaks. Nothing is sent anywhere, and no passwords or tokens are in them.</small></div><span class="row-btns"><button class="btn ctl" id="crashCopy">Copy latest</button><button class="btn ctl" id="crashOpen">Open folder</button></span></div>` : ''}
         <div class="set-row"><div class="lbl">What’s new<small>The changes in recent updates</small></div><button class="btn ctl" id="aboutNew">Show</button></div>`)
@@ -5697,10 +5701,19 @@ async function lastfmConnect() {
   else if ($('#lfmMsg')) $('#lfmMsg').textContent = r.error;
 }
 
+// Settings → About: how much memory Amplite is using right now, updated every few seconds.
+let memT;
+async function showMem() {
+  clearTimeout(memT);
+  const el = $('#aboutMem'); if (!el || !window.amplite?.memUsage || $('#settings').classList.contains('hidden')) return;
+  try { const m = await window.amplite.memUsage(); el.textContent = `Using ${m.mb + m.engineMb} MB of memory${m.engineMb ? ` (${m.mb} MB app, ${m.engineMb} MB audio engine)` : ''}`; } catch {}
+  memT = setTimeout(() => { if ($('.set-pane.active[data-pane="about"]')) showMem(); }, 3000);
+}
 function showTab(tab) {
   pill($('#setTabs'), 'button.active', () => $$('#setTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab)));
   $$('.set-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === tab));
   previewAmp(tab === 'amp');
+  if (tab === 'about') showMem(); else clearTimeout(memT);
   if (tab === 'audio') { renderEngine(); requestAnimationFrame(() => eqRise($('.set-pane[data-pane="audio"] .eq-wrap'))); }
   if (tab === 'connect') { renderRemote(); window.amplite.discordStatus().then(renderDiscord); }
 }

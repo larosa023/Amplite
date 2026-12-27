@@ -5,6 +5,8 @@ export const NOTES = {
   '1.44.1': [
     ['Fixed: the phone remote’s QR code showed as a blank white square in Settings → Connections'],
     ['Fixed: the Mini Amp could stop updating its screen after the song changed'],
+    ['Uses less memory: Spotify’s long list of countries for every song is dropped as soon as it arrives, old replies are let go after two minutes, and short-lived data is cleared sooner'],
+    ['Settings → About shows how much memory Amplite is using right now, the same way Task Manager counts it'],
   ],
   '1.44.0': [
     ['A fourth set of ten animations from the animation hub. Moving over the progress bar shows a small bubble with the time you’d jump to, and changing the volume fills a ring around the speaker button'],
