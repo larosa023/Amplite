@@ -1,3 +1,4 @@
+import { turnPages } from './motion.js';
 // Your music timeline: every month of your listening (Amplite's history plus imported Last.fm
 // scrobbles), newest first — what you were into, what you couldn't stop playing, who you found that
 // month — plus "on this day" from earlier years. Each month plays or saves as a playlist.
@@ -71,7 +72,9 @@ let DATA = null, shown = 0, obs = null;
 function more(box) {
   const next = DATA.list.slice(shown, shown + 6); if (!next.length) return;
   shown += next.length;
+  const n0 = box.querySelectorAll('.tl-month').length;
   box.insertAdjacentHTML('beforeend', next.map(monthHTML).join(''));
+  turnPages([...box.querySelectorAll('.tl-month')].slice(n0), document.getElementById('view'));
   const s = box.querySelector('#tlSentinel'); if (s) box.append(s);
 }
 async function playMonth(k, save, btn) {

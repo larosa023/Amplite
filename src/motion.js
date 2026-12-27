@@ -620,3 +620,66 @@ export function handoff(a, toEl) {
   }
   setTimeout(() => toEl.isConnected && toEl.animate([{ boxShadow: '0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent)' }, { boxShadow: '0 0 0 12px transparent' }], { duration: 650, easing: 'ease-out' }), 800);
 }
+
+// ---- 1.43: a third ten from the hub ----
+// Rows that move when a list redraws glide to their new spots. Call before the redraw; call what it returns after.
+export function flipRows(box, sel, key = 'id') {
+  const was = new Map(); box?.querySelectorAll(sel).forEach(x => was.set(x.dataset[key], x.getBoundingClientRect().top));
+  return () => {
+    if (!box || calm()) return;
+    box.querySelectorAll(sel).forEach(x => { const w = was.get(x.dataset[key]); if (w == null) return; const d = w - x.getBoundingClientRect().top; if (Math.abs(d) > 1 && Math.abs(d) < 800) x.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 420, delay: 380, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'backwards' }); });
+  };
+}
+// Deleting a playlist: a copy of its sidebar row tips into a small bin that shows up beside it.
+export function binDrop(row) {
+  if (calm() || !row?.offsetWidth) return;
+  const r = row.getBoundingClientRect(), g = row.cloneNode(true);
+  g.classList.add('bin-ghost'); g.removeAttribute('id'); Object.assign(g.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  const bin = document.createElement('i'); bin.className = 'bin-can'; bin.style.cssText = `left:${r.right - 34}px;top:${r.bottom + 6}px`;
+  document.body.append(g, bin);
+  bin.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: POP });
+  g.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(10px) rotate(4deg)', opacity: 1, offset: .25 }, { transform: `translate(${r.width / 2 - 20}px, ${r.height + 10}px) scale(.2) rotate(18deg)`, opacity: 0 }],
+    { duration: 620, delay: 120, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'backwards' }).onfinish = () => {
+    g.remove();
+    bin.animate([{ transform: 'none' }, { transform: 'scaleY(.88) translateY(2px)', offset: .3 }, { transform: 'none', opacity: 1, offset: .6 }, { transform: 'scale(.6)', opacity: 0 }], { duration: 620, delay: 80 }).onfinish = () => bin.remove();
+  };
+}
+// Stats after a Last.fm import: the bars grow up from the bottom as the plays land.
+export function pourIn(root) {
+  if (calm() || !root) return;
+  root.querySelectorAll('.st-bars').forEach((b, k) => [...b.querySelectorAll('.st-b')].forEach((x, i, all) => x.animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: 640, delay: k * 120 + (i / all.length) * 520, easing: 'cubic-bezier(.3,1.3,.4,1)', fill: 'backwards' })));
+}
+// Sleep timer, last three seconds: the number pops bigger each second. When it ends, the moon sets.
+export function sleepCount(el) { if (!calm() && el) el.animate([{ transform: 'scale(1.9)', opacity: 0 }, { transform: 'scale(1.1)', opacity: 1, offset: .35 }, { transform: 'none', opacity: 1 }], { duration: 620, easing: 'ease-out' }); }
+export function moonSet(btn) {
+  const ic = btn?.querySelector('.ic'); if (calm() || !ic) return;
+  ic.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(7px) rotate(-20deg)', opacity: 0, offset: .55 }, { transform: 'translateY(-7px)', opacity: 0, offset: .56 }, { transform: 'none', opacity: 1 }], { duration: 1500, easing: 'ease-in-out' });
+}
+// Search: the results come in left to right, a few at a time.
+export function cascade(els) { stagger([...els].slice(0, 24), { dy: 16, step: 28, max: 650, dur: 380, easing: 'cubic-bezier(.3,1.3,.4,1)' }); }
+// Music timeline: each month turns over like a calendar page the first time you scroll to it.
+let pages = null;
+export function turnPages(cards, root) {
+  if (calm() || !('IntersectionObserver' in window)) return;
+  if (!pages || pages.root !== root) { pages?.disconnect(); pages = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return; pages.unobserve(e.target);
+    if (!calm()) e.target.animate([{ transform: 'perspective(900px) rotateX(-60deg)', transformOrigin: '50% 0', opacity: 0 }, { transform: 'perspective(900px) rotateX(6deg)', transformOrigin: '50% 0', opacity: 1, offset: .7 }, { transform: 'none', transformOrigin: '50% 0', opacity: 1 }], { duration: 620, easing: 'ease-out' });
+  }), { root, threshold: .12 }); }
+  [...cards].forEach(c => pages.observe(c));
+}
+// Side panel: switching between Queue, Lyrics and Info slides the panel toward the tab you picked.
+export function panelSlide(body, dir) { if (!calm() && body && dir) body.animate([{ transform: `translateX(${dir * 28}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: OUT }); }
+// A playlist folder opening: the arrow turns and its playlists drop out one after another.
+export function folderOpen(f) {
+  if (calm() || !f) return;
+  f.querySelector('.folder-chev')?.animate([{ transform: 'none' }, { transform: getComputedStyle(f.querySelector('.folder-chev')).transform }], { duration: 260, easing: OUT });
+  stagger(f.querySelectorAll('.folder-kids > *'), { dy: -10, step: 40, max: 400, dur: 340 });
+}
+// Backup saved: a small page flies into a folder at the start of the notice.
+export function tuck(toastEl) {
+  if (calm() || !toastEl) return;
+  const s = document.createElement('span'); s.className = 'tuck'; s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<i class="tk-fold"></i><i class="tk-doc"></i>';
+  toastEl.prepend(s);
+  s.lastChild.animate([{ transform: 'translate(-16px,-18px) rotate(-14deg)', opacity: 0 }, { transform: 'translate(-8px,-14px) rotate(-6deg)', opacity: 1, offset: .35 }, { transform: 'translate(0,2px) scale(.7)', opacity: 0 }], { duration: 700, easing: 'cubic-bezier(.5,0,.5,1)', fill: 'forwards' });
+  s.firstChild.animate([{ transform: 'none' }, { transform: 'scale(1.15,.88)', offset: .6 }, { transform: 'none' }], { duration: 700, easing: 'ease-out' });
+}

@@ -1,4 +1,4 @@
-import { flame, heatWave, podium, roll } from './motion.js';
+import { flame, heatWave, podium, pourIn, roll } from './motion.js';
 // Theme colors come back from the browser as rgb(); this turns them into #rrggbb.
 const hexOf = v => { v = String(v || '').trim(); const m = /^rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/i.exec(v); return m ? '#' + m.slice(1, 4).map(n => (+n).toString(16).padStart(2, '0')).join('') : v; };
 // Amplite Stats — "Wrapped, but always": your listening from Amplite's own history (kept on this PC),
@@ -96,7 +96,7 @@ async function importLastfm(btn) {
     const added = await importScrobbles({ store: C.store, alive: C.alive, say });
     importMsg = added ? `Imported ${added.toLocaleString()} plays from Last.fm.` : 'Already up to date — nothing new on Last.fm.';
     say(importMsg);
-    if (C.alive()) render(true);
+    if (C.alive()) { await render(true); if (added) pourIn(document.querySelector('.st-grid')); }
   } catch (e) { say('Couldn’t import: ' + e.message); }
   btn.disabled = false; busy = false;
 }

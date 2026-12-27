@@ -2,6 +2,13 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.43.0': [
+    ['A third set of ten animations from the animation hub. Dragging songs onto a sidebar playlist makes it swell as you hover, and deleting a playlist tips its row into a small bin while the others close the gap'],
+    ['After a Last.fm import, the Stats bars grow up from the bottom as the plays land. The sleep timer’s last three seconds count down on the moon button, and the moon sets when the music stops'],
+    ['Search results come in left to right instead of all at once, and each month on your music timeline turns over like a calendar page the first time you scroll to it'],
+    ['In full screen, the Up next line grows into a small card with the next song’s cover for the last 20 seconds of a song'],
+    ['The side panel slides toward the tab you pick (Queue, Lyrics or Info), a playlist folder drops its playlists out one by one when it opens, and saving a backup shows a page flying into a folder'],
+  ],
   '1.42.0': [
     ['Ten more animations from the animation hub. Turning on shuffle with the queue open deals the songs out like cards, and the Mini Amp pops open with its cover dropping into place'],
     ['The playlist under the Mini Amp folds down with its songs coming in one at a time, and the playlist cover maker drops the album covers into the grid before the title stamps on'],

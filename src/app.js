@@ -1,5 +1,5 @@
 import { glassDrop } from './glassdrop.js';
-import { ampDock, BARS, bump, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
+import { ampDock, BARS, binDrop, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -153,6 +153,7 @@ function toast(msg, action, ms) {
   t.classList.toggle('has-action', acts.length > 0); t.classList.add('show');
   const life = ms || (acts.length ? 7000 : 3600); if (acts.length) undoRing(t, life);
   if (/^(Saved|Created|Added|Backup saved)\b/.test(msg)) doneCheck(t);
+  if (/^Backup saved\b/.test(msg)) tuck(t);
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), life);
 }
 
@@ -1083,6 +1084,9 @@ function fadeLevel(f) {
 function renderSleep(left) {
   const b = $('#sleepBtn'); if (!b) return;
   b.classList.toggle('on', !!left); b.querySelector('.sleep-left').textContent = left || '';
+  if (/^[123]s$/.test(left || '')) sleepCount(b.querySelector('.sleep-left'));
+  else if (!left && /^[1-5]s$|^Song$/.test(S.sleepWas || '') && S.now?.paused !== false) moonSet(b);
+  S.sleepWas = left || '';
   drain(b.querySelector('.sleep-bar'), left && SLEEP?.timing?.());
   b.title = !left ? 'Sleep timer' : left === 'Song' ? 'Sleep timer: stops when this song ends' : `Sleep timer: ${left} left`;
 }
@@ -1935,7 +1939,7 @@ async function viewSearch(el, _, alive) {
       ${albums.length ? `<section><div class="sec-head"><h2>Albums</h2>${see('album', albums.length)}</div><div class="grid">${albums.map(srCards.album).join('')}</div></section>` : ''}
       ${pls.length ? `<section><div class="sec-head"><h2>Playlists</h2>${see('playlist', pls.length)}</div><div class="grid">${pls.map(srCards.playlist).join('')}</div></section>` : ''}
     </div>`;
-    wire(); markPlaying();
+    wire(); markPlaying(); cascade(el.querySelectorAll('.sr .grid > *'));
     return;
   }
 
@@ -1960,7 +1964,7 @@ async function viewSearch(el, _, alive) {
   el.innerHTML = `<div class="pad sr" style="padding-top:64px">${chips}
     <section>${kind === 'track' ? trackTable(items.map(norm).filter(Boolean)) : `<div class="grid" id="srGrid">${items.map(srCards[kind]).join('')}</div>`}</section>
     ${more ? '<button class="pill-btn ghost" data-sr-more>Show more</button>' : ''}</div>`;
-  wire(); markPlaying();
+  wire(); markPlaying(); cascade(el.querySelectorAll('#srGrid > *'));
   el.querySelector('[data-sr-more]')?.addEventListener('click', async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Loading…';
     const r = await page(off); off += 20;
@@ -3020,7 +3024,7 @@ function folderMenu(e, plId) {
 function bindFolders() {
   const box = $('#playlists'), PL_DRAG = 'application/x-amplite-pl';
   $('#newFolderBtn')?.addEventListener('click', () => newFolder());
-  const toggle = row => { const fs = getFolders(), f = fs.find(x => x.id === row.dataset.folderToggle); if (f) { f.open = !f.open; saveFolders(fs); } };
+  const toggle = row => { const fs = getFolders(), f = fs.find(x => x.id === row.dataset.folderToggle); if (f) { f.open = !f.open; saveFolders(fs); if (f.open) folderOpen($(`#playlists [data-folder="${CSS.escape(f.id)}"]`)); } };
   box.addEventListener('click', e => { const row = e.target.closest('[data-folder-toggle]'); if (row && !e.target.closest('input')) toggle(row); });
   box.addEventListener('keydown', e => { const row = e.target.closest('[data-folder-toggle]'); if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(row); } if (row && e.target === row && e.key === 'F2') renameFolder(row.dataset.folderToggle); });
   box.addEventListener('dblclick', e => { const row = e.target.closest('[data-folder-toggle]'); if (row && !e.target.closest('input')) { e.preventDefault(); renameFolder(row.dataset.folderToggle); } });
@@ -3080,9 +3084,11 @@ function bindPins() {
 const D = { tab: null, lyrics: new Map(), cur: null, lines: [], active: -1 };
 function openDrawer(tab) {
   if (D.tab === tab) return closeDrawer();
+  const order = ['queue', 'lyrics', 'info'], dir = D.tab ? Math.sign(order.indexOf(tab) - order.indexOf(D.tab)) : 0;
   D.tab = tab;
   $('#drawer').classList.remove('hidden');
-  $$('.drawer-tabs [data-dtab]').forEach(b => b.classList.toggle('on', b.dataset.dtab === tab));
+  const mark = () => $$('.drawer-tabs [data-dtab]').forEach(b => b.classList.toggle('on', b.dataset.dtab === tab));
+  if (dir) { pill($('.drawer-tabs'), 'button.on', mark); panelSlide($('#drawerBody'), dir); } else mark();
   $('#queueBtn').classList.toggle('on', tab === 'queue'); $('#lyricsBtn').classList.toggle('on', tab === 'lyrics'); $('#infoBtn')?.classList.toggle('on', tab === 'info');
   $('#deskLyricsBtn')?.classList.toggle('hidden', tab !== 'lyrics');
   if (tab !== 'queue') $('#drawerBody').dataset.tab = tab;
@@ -3769,10 +3775,12 @@ async function deletePlaylist() {
     try { await api('/me/library', { method: 'DELETE', query: { uris: pl.uri || 'spotify:playlist:' + pl.id } }); }
     catch (e) { if (e.status === 401 || e.status === 403) throw e; await api(`/playlists/${pl.id}/followers`, { method: 'DELETE' }); }
     const pins = getPins().filter(p => !(p.type === 'playlist' && p.id === pl.id));
+    binDrop($(`#playlists [data-id="${CSS.escape(pl.id)}"]`));
+    const close = flipRows($('#playlists'), '.pl-item[data-id]');
     store.set('pins', pins); renderPins();
     closePlDialog(); toast(`Deleted “${pl.name}”`);
     playlistChanged(pl.id);
-    await refreshPlaylists();
+    await refreshPlaylists(); close();
     if (S.cur?.name === 'playlist' && S.cur.arg === pl.id) navigate('home');
   } catch (e) { plError(e); }
   b.disabled = false;
@@ -4316,7 +4324,7 @@ function fsTrack() {
   if (n) api('/me/player/queue', { bg: true }).then(q => {
     if (!FS.open || FS.id !== id) return;
     const t = (q?.queue || []).find(x => x && x.uri !== n.uri);
-    nx.innerHTML = t ? `<span>Up next</span><b>${esc(t.name)}</b> · ${esc((t.artists || []).map(a => a.name).join(', '))}` : '';
+    nx.innerHTML = t ? `${img(t.album?.images, 64) ? `<img class="fs-next-art" src="${esc(img(t.album.images, 64))}" alt="">` : ''}<span>Up next</span><b>${esc(t.name)}</b> · ${esc((t.artists || []).map(a => a.name).join(', '))}` : '';
   }).catch(() => {});
 }
 async function fsLyrics() {
@@ -4363,6 +4371,7 @@ function fsTick() {
   if (!FS.open) return;
   const n = S.now, d = n?.duration || 0, p = pos();
   setText($('#fsCur'), fmt(p));
+  $('#fsNext')?.classList.toggle('soon', !!d && d - p < 20000 && d - p > 0 && !!$('#fsNext').firstChild); // last 20 seconds: Up next grows into a card
   const f = d ? Math.min(1, p / d) : 0; $('#fsFill').style.transform = `scaleX(${f})`; $('#fsBar').style.setProperty('--p', (f * 100).toFixed(2) + '%');
 }
 
