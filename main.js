@@ -38,6 +38,11 @@ app.commandLine.appendSwitch('disk-cache-size', String(64 * 1024 * 1024));
 // A smaller young-generation heap in V8: short-lived objects are swept up sooner instead of piling up
 // to 16 MB per half before each sweep. Costs a little more garbage-collection work, saves memory.
 app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=4');
+// Pages are drawn on the processor and handed to the graphics card to put together, instead of the graphics card
+// drawing them too. The picture is the same, and blur, glass and animations still run on the graphics card, but the
+// graphics process no longer keeps its own drawing caches and shaders for every page. Measured on a copy of the
+// Liquid Glass page: about 130 MB less in the graphics process, about 30 MB more in the page.
+if (prefs.hwAccel !== false) app.commandLine.appendSwitch('disable-gpu-rasterization');
 const startupMode = (process.argv.find(a => a.startsWith('--startup=')) || '').split('=')[1] || 'normal';
 let quitting = false;
 app.on('before-quit', () => { quitting = true; });

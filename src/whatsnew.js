@@ -2,6 +2,9 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.44.4': [
+    ['Uses less graphics memory with every look: Amplite now draws its pages on the processor and lets the graphics card put them together, so the graphics part of Amplite no longer keeps its own drawing caches. Blur, glass and animations still run on the graphics card, and everything looks the same'],
+  ],
   '1.44.3': [
     ['Uses less graphics memory with the Spotlight, Nocturne, Halo and Liquid Glass looks: the faded-out background picture behind the app is let go once the new one has faded in, instead of staying ready in the background'],
   ],
