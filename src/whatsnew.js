@@ -2,6 +2,9 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.44.3': [
+    ['Uses less graphics memory with the Spotlight, Nocturne, Halo and Liquid Glass looks: the faded-out background picture behind the app is let go once the new one has faded in, instead of staying ready in the background'],
+  ],
   '1.44.2': [
     ['Settings → About now shows the same memory number as Task Manager, with a breakdown underneath (app, pages, graphics, helpers, audio engine). In 1.44.1 it counted memory Windows sets aside but doesn’t use, so it showed far too much'],
     ['Uses less memory while music plays: covers and pages you’ve left are let go sooner, and every couple of minutes when you’re not clicking around'],

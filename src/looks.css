@@ -71,7 +71,9 @@ mark{ background:var(--a3, var(--accent)); color:inherit; padding:0 .2em; border
 /* ======================= NOCTURNE ======================= */
 #npBg{ display:none; }
 html[data-look="nocturne"] #npBg, html[data-look="spotlight"] #npBg{ display:block; position:fixed !important; inset:-12%; z-index:0 !important; pointer-events:none; }
-#npBg i{ position:absolute; inset:0; background:center / cover no-repeat; filter:blur(90px) saturate(1.5); opacity:0; transition:opacity 1.4s ease; }
+#npBg i{ position:absolute; inset:0; background:center / cover no-repeat; filter:blur(90px) saturate(1.5); opacity:0; visibility:hidden; transition:opacity 1.4s ease, visibility 0s linear 1.4s; }
+/* Only the picture on show keeps a window-sized graphics layer; the faded-out one is let go once its fade ends. */
+#npBg i.on{ visibility:visible; transition:opacity 1.4s ease, visibility 0s; }
 html[data-look="nocturne"] #npBg i.on{ opacity:.38; }
 html[data-look="spotlight"] #npBg i{ filter:blur(70px) saturate(1.6); }
 html[data-look="spotlight"] #npBg i.on{ opacity:.85; }
@@ -392,7 +394,6 @@ html[data-look="wall"] .side-scroll .side-head.stuck{ background:color-mix(in sr
 
 /* Smoothness: things that spin or fade forever get their own GPU layer, so they never make the page redraw. */
  .lk-wave g{ will-change:transform; }
-#npBg i{ will-change:opacity; }
 .lk-wall-bg { contain:layout paint; }
 
 /* =================================================================
