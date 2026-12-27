@@ -56,6 +56,26 @@ $win.Refresh()
 if ($app.HasExited -or $win.HasExited) { Write-Error 'Amplite closed a few seconds after opening'; exit 1 }
 if (-not $win.Responding) { Stop-Amplite; Write-Error 'Amplite window is not responding (hung)'; exit 1 }
 
+# Memory: let it settle a little longer, then add up every Amplite process the way Task Manager's
+# Memory column does (private working set). Reported only; it doesn't stop a release.
+Start-Sleep -Seconds 20
+try {
+  $ids = @(Get-Process -Name 'Amplite', 'librespot' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+  $rows = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $ids -contains [int]$_.IDProcess }
+  $total = 0
+  foreach ($r in $rows) {
+    $p = Get-Process -Id $r.IDProcess -ErrorAction SilentlyContinue
+    $kind = ''
+    try { $cl = (Get-CimInstance Win32_Process -Filter "ProcessId=$($r.IDProcess)").CommandLine; if ($cl -match '--type=([\w-]+)') { $kind = $Matches[1] } elseif ($cl -match '--utility-sub-type=([\w.]+)') { $kind = $Matches[1] } else { $kind = 'main' } } catch {}
+    $mb = [math]::Round($r.WorkingSetPrivate / 1MB, 1)
+    $total += $r.WorkingSetPrivate
+    Write-Host ("  {0,-10} {1,-22} {2,7} MB private   {3,7} MB working set" -f $r.Name, $kind, $mb, [math]::Round($p.WorkingSet64 / 1MB, 1))
+  }
+  $line = "Memory (Task Manager style, idle, signed out): {0} MB across {1} processes" -f [math]::Round($total / 1MB, 1), @($rows).Count
+  Write-Host $line
+  if ($env:GITHUB_STEP_SUMMARY) { Add-Content $env:GITHUB_STEP_SUMMARY $line }
+} catch { Write-Host "Could not measure memory: $_" }
+
 Write-Host 'Launch check passed: Amplite opened, showed its window and kept running.'
 Stop-Amplite
 exit 0
