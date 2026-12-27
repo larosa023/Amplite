@@ -2,6 +2,10 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.44.1': [
+    ['Fixed: the phone remote’s QR code showed as a blank white square in Settings → Connections'],
+    ['Fixed: the Mini Amp could stop updating its screen after the song changed'],
+  ],
   '1.44.0': [
     ['A fourth set of ten animations from the animation hub. Moving over the progress bar shows a small bubble with the time you’d jump to, and changing the volume fills a ring around the speaker button'],
     ['The Mini Amp types each new song title onto its screen with a blinking cursor, and changing its skin makes the screen flicker like an old display'],
