@@ -435,3 +435,120 @@ export function doneCheck(toastEl) {
 
 // error-shake: a field that can't be left empty shakes its head.
 export function shake(el) { if (!calm() && el) el.animate([{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(2px)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
+
+// ---- 1.41: ten more from the hub's Amplite boards ----
+const from0 = (x, kf) => { const o = getComputedStyle(x).opacity; return kf.map(k => ({ ...k, opacity: k.opacity === 1 ? o : k.opacity })); };
+// One after another: each element rises a little and fades in. `step` ms apart, the whole run kept under `max` ms.
+export function stagger(els, { dy = 14, step = 45, dur = 420, max = 1100, easing = OUT } = {}) {
+  if (calm()) return;
+  const list = [...els].filter(x => x?.isConnected);
+  const gap = list.length > 1 ? Math.min(step, max / (list.length - 1)) : 0;
+  list.forEach((x, i) => x.animate(from0(x, [{ transform: `translateY(${dy}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }]), { duration: dur, delay: i * gap, easing, fill: 'backwards' }));
+}
+// Artist radio: rings pulse out from the artist photo while the radio is being made. Call the returned function when it plays.
+export function radioRings(photo) {
+  const box = photo?.parentElement;
+  if (calm() || !box || !photo.offsetWidth) return () => {};
+  const r = photo.getBoundingClientRect(), b = box.getBoundingClientRect(), t0 = Date.now();
+  const w = document.createElement('span'); w.className = 'radio-rings'; w.setAttribute('aria-hidden', 'true');
+  w.style.cssText = `left:${r.left - b.left}px;top:${r.top - b.top}px;width:${r.width}px;height:${r.height}px`;
+  w.innerHTML = '<i></i><i></i><i></i>';
+  box.prepend(w);
+  photo.animate([{ transform: 'none' }, { transform: 'scale(1.04)' }, { transform: 'none' }], { duration: 600, easing: 'ease-out' });
+  let done = false;
+  const end = () => { if (done) return; done = true; setTimeout(() => { w.classList.add('out'); setTimeout(() => w.remove(), 700); }, Math.max(0, 1300 - (Date.now() - t0))); };
+  setTimeout(end, 15000);
+  return end;
+}
+// Add to queue: a dot arcs from where you clicked to the queue button, which shows +1 (or +n).
+let lastPt = null;
+addEventListener('pointerdown', e => { lastPt = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
+export function queueDrop(btn, n = 1) {
+  if (calm() || !btn?.offsetWidth) return;
+  const to = btn.getBoundingClientRect(), tx = to.left + to.width / 2, ty = to.top + to.height / 2;
+  const p = lastPt && Date.now() - lastPt.t < 5000 ? lastPt : null;
+  let wait = 0;
+  if (p && Math.hypot(tx - p.x, ty - p.y) > 40) {
+    const d = document.createElement('i'); d.className = 'q-fly'; d.style.cssText = `left:${p.x - 7}px;top:${p.y - 7}px`;
+    document.body.appendChild(d);
+    const dx = tx - p.x, dy = ty - p.y, lift = Math.min(-60, dy / 2 - 80);
+    wait = 520;
+    d.animate([{ transform: 'translate(0,0) scale(.6)', opacity: 0 }, { transform: `translate(${dx * .5}px,${lift}px) scale(1)`, opacity: 1, offset: .45 }, { transform: `translate(${dx}px,${dy}px) scale(.5)`, opacity: .9 }],
+      { duration: wait, easing: 'cubic-bezier(.4,0,.6,1)' }).onfinish = () => d.remove();
+  }
+  setTimeout(() => {
+    if (!btn.isConnected) return;
+    btn.animate([{ transform: 'none' }, { transform: 'scale(1.2)', offset: .35 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
+    const b = document.createElement('i'); b.className = 'q-plus'; b.textContent = '+' + n; btn.appendChild(b);
+    b.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)', offset: .25 }, { transform: 'scale(1)', opacity: 1, offset: .8 }, { transform: 'translateY(-6px)', opacity: 0 }], { duration: 1400, easing: POP }).onfinish = () => b.remove();
+  }, wait);
+}
+// Repeat: the button turns once; switching to "this song" also pops the small 1.
+export function repeatSpin(btn, one) {
+  if (calm() || !btn?.offsetWidth) return;
+  btn.querySelector('.ic')?.animate([{ transform: 'none' }, { transform: 'rotate(360deg)' }], { duration: 560, easing: 'cubic-bezier(.5,0,.2,1)' });
+  if (one) btn.querySelector('.rep1')?.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.35)', offset: .6 }, { transform: 'none' }], { duration: 420, delay: 300, easing: 'ease-out', fill: 'backwards' });
+}
+// Artist page: the backdrop fades in, the photo zooms up, the name sweeps in, then the play button pops.
+export function headliner(el) {
+  if (calm() || !el) return;
+  const q = s => el.querySelector(s);
+  const bg = q('.art-bg'), ph = q('.art-photo'), nm = q('.art-name'), pl = q('.art-actions .big-play');
+  if (bg) { const o = getComputedStyle(bg).opacity; bg.animate([{ opacity: 0, transform: 'scale(1.25)' }, { opacity: o, transform: 'scale(1.1)' }], { duration: 800, easing: OUT, fill: 'backwards' }); }
+  ph?.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.03)', offset: .7 }, { opacity: 1, transform: 'none' }], { duration: 600, delay: 100, easing: OUT, fill: 'backwards' });
+  nm?.animate([{ clipPath: 'inset(-25% 100% -25% 0)' }, { clipPath: 'inset(-25% 0 -25% 0)' }], { duration: 620, delay: 260, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'backwards' });
+  pl?.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.12)', offset: .7 }, { transform: 'none' }], { duration: 460, delay: 520, easing: 'ease-out', fill: 'backwards' });
+}
+// Stats: the top three artists' podium rises, their photos pop on, and a crown drops onto number one.
+export function podium(box) {
+  if (calm() || !box) return;
+  const cols = [...box.querySelectorAll('.st-pod-c')];
+  cols.forEach(c => {
+    const d = { p2: 0, p1: 140, p3: 280 }[[...c.classList].find(k => /^p\d$/.test(k))] || 0;
+    c.querySelector('.st-pod-b')?.animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: 560, delay: d, easing: 'cubic-bezier(.3,1.3,.4,1)', fill: 'backwards' });
+    for (const x of c.querySelectorAll('.st-face, .st-pod-name')) x.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 440, delay: d + 300, easing: POP, fill: 'backwards' });
+  });
+  box.querySelector('.st-crown')?.animate([{ transform: 'translateY(-26px) rotate(-14deg)', opacity: 0 }, { transform: 'translateY(2px) rotate(4deg)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 820, easing: 'ease-out', fill: 'backwards' });
+}
+// Stats: the streak calendar lights up week by week, from 20 weeks ago to today.
+export function heatWave(grid) {
+  if (calm() || !grid) return;
+  [...grid.children].forEach((c, i) => { if (!c.classList.contains('fut')) c.animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: (i / 7 | 0) * 38 + (i % 7) * 14, easing: POP, fill: 'backwards' }); });
+}
+// The equalizer: the sliders rise into place one after another.
+export function eqRise(root) { if (root) stagger(root.querySelectorAll('.eq-band'), { dy: 22, step: 35, dur: 460, easing: 'cubic-bezier(.3,1.4,.4,1)' }); }
+// Make a playlist: the songs arrive one at a time, each with a small spark.
+export function fillIn(rows) {
+  if (calm()) return;
+  const list = [...rows], gap = list.length > 1 ? Math.min(60, 1400 / (list.length - 1)) : 0;
+  stagger(list, { dy: 10, step: 60, max: 1400 });
+  list.slice(0, 40).forEach((r, i) => {
+    const s = document.createElement('i'); s.className = 'ai-spark'; s.textContent = '✦'; s.setAttribute('aria-hidden', 'true'); r.appendChild(s);
+    s.animate([{ transform: 'scale(0) rotate(-30deg)', opacity: 0 }, { transform: 'scale(1.2) rotate(15deg)', opacity: 1, offset: .4 }, { transform: 'scale(.6) rotate(40deg)', opacity: 0 }], { duration: 700, delay: i * gap + 120, easing: 'ease-out', fill: 'backwards' }).onfinish = () => s.remove();
+  });
+}
+// Playlist health check: each playlist gets a tick (or a dot when it needs fixing) as it's checked.
+export function tick(box, name, ok) {
+  if (!box) return;
+  const t = document.createElement('span'); t.className = 'hc-tick' + (ok ? ' ok' : ' warn'); t.title = name;
+  t.innerHTML = `<i></i><span></span>`; t.lastChild.textContent = name;
+  box.appendChild(t);
+  while (box.children.length > 6) box.firstElementChild.remove();
+  if (!calm()) t.firstChild.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.3)', offset: .6 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' });
+}
+export function pop(el) { if (!calm() && el) el.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 480, easing: 'ease-out' }); }
+// Playback dropped and Amplite is picking it up again: a small signal icon over the progress bar, then a dot when it's back.
+// Returns null when animations are off, so the caller can show a notice instead.
+export function reconnect(box) {
+  if (calm() || !box?.offsetWidth) return null;
+  box.querySelector('.rc-blip')?.remove();
+  const b = document.createElement('span'); b.className = 'rc-blip'; b.title = 'Playback dropped. Picking up where you left off…';
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r="1"/></svg>';
+  box.appendChild(b); box.classList.add('rc-wait');
+  b.animate([{ transform: 'translate(-50%,-50%) scale(.5)', opacity: 0 }, { transform: 'translate(-50%,-50%)', opacity: 1 }], { duration: 300, easing: POP });
+  const out = () => { box.classList.remove('rc-wait'); b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' }).onfinish = () => b.remove(); };
+  return {
+    ok() { b.classList.add('ok'); b.title = 'Playback dropped for a moment, so Amplite picked up where you left off.'; box.classList.remove('rc-wait'); setTimeout(out, 2200); },
+    fail: out,
+  };
+}

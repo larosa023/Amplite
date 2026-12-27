@@ -2,6 +2,13 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.41.0': [
+    ['Ten new animations from the animation hub. Starting an artist’s Radio sends rings out from their photo while it’s being made, and an artist page opens with the backdrop, photo, name and play button arriving in turn'],
+    ['Add to queue: a dot flies from the song to the queue button, which shows +1. Repeat spins once when you turn it on, and the small 1 pops when it repeats just this song'],
+    ['Stats: your top three artists stand on a podium with a crown on number one, and the streak calendar lights up week by week'],
+    ['The equalizer’s sliders rise into place when you open it, Make a playlist brings its songs in one by one with a small spark, and the playlist health check ticks off each playlist as it goes'],
+    ['When playback drops and Amplite picks it back up, a small signal shows on the progress bar instead of a notice. With fewer animations or Lite mode on, you still get the notice'],
+  ],
   '1.40.2': [
     ['Lyrics are in time with the music. They could run about half a second early, most of all after skipping around or when one song ran into the next. Amplite’s player now says exactly what you’re hearing, and the lyrics follow that'],
     ['The words of a line fill at the singer’s pace, with longer words taking longer, instead of at one fixed speed'],

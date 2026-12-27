@@ -1,6 +1,7 @@
 // Playlist health check: goes through the playlists you own or collaborate on and finds songs that
 // won't play (greyed out in Spotify), songs that are gone from Spotify, and duplicates — and fixes them,
 // swapping a greyed-out song for a version that plays where one exists. Loaded only when opened.
+import { pop, tick } from './motion.js';
 let X = null;
 const H = { busy: false, done: 0, total: 0, cur: '', res: null, undo: new Map() };
 const NAMES = new Map(); // uri → { name, artist } from the last check, for the "in lots of playlists" list
@@ -37,13 +38,14 @@ async function scan() {
   if (H.busy) return;
   const pls = X.editablePlaylists();
   H.busy = true; H.done = 0; H.total = pls.length; H.res = { at: Date.now(), list: [], errors: 0 }; draw();
+  const ticks = document.getElementById('hcTicks'); if (ticks) { ticks.innerHTML = ''; ticks.classList.remove('out'); }
   try {
     for (const pl of pls) {
       H.cur = pl.name; draw(true);
       try {
         const r = await checkOne(pl);
         for (const t of r.bad) { if (X.rateLimited()) break; r.fixes[t.uri] = await findFix(t); }
-        H.res.list.push(r);
+        H.res.list.push(r); tick(document.getElementById('hcTicks'), pl.name, !issues(r));
       } catch (e) { if (e.status === 429) break; H.res.errors++; }
       H.done++; draw(true);
       if (X.rateLimited()) break;
@@ -53,6 +55,10 @@ async function scan() {
     manyOf(H.res);
     save();
     draw();
+    const body = document.getElementById('hcBody');
+    pop(body?.querySelector('.empty.small') || null);
+    body?.querySelectorAll('.hc-tile').forEach(t => pop(t));
+    setTimeout(() => { const t = document.getElementById('hcTicks'); if (t) t.classList.add('out'); }, 2500);
   }
 }
 function manyOf(res) {
@@ -162,7 +168,7 @@ function draw(progressOnly = false) {
 export function viewHealth(el, ctx, plId) {
   X = ctx;
   if (!H.res) H.res = X.store.get('health', null);
-  el.innerHTML = `<div class="pad nr hcp"><header class="lib-head"><div><h1>Playlist health</h1><p class="nr-sub" id="hcStatus"></p></div>
+  el.innerHTML = `<div class="pad nr hcp"><header class="lib-head"><div><h1>Playlist health</h1><p class="nr-sub" id="hcStatus"></p><div class="hc-ticks" id="hcTicks" aria-hidden="true"></div></div>
     <div class="lib-ctl"><button class="pill-btn" id="hcScan"></button></div></header><div id="hcBody"></div></div>`;
   el.querySelector('#hcScan').onclick = () => scan();
   el.querySelector('#hcBody').addEventListener('click', e => {

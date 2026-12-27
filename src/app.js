@@ -1,5 +1,5 @@
 import { glassDrop } from './glassdrop.js';
-import { BARS, bump, copied, coverSpot, doneCheck, drain, dropCover, eqShape, flipIn, heading, heart, initRipple, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, rememberCover, reorder, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
+import { BARS, bump, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, headliner, heading, heart, initRipple, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -541,6 +541,7 @@ const dropped = () => useEngine() && S.lastGood?.playing && Date.now() - S.lastG
   && S.lastGood.position + (Date.now() - S.lastGood.at) < (S.lastGood.duration || 0) - 5000; // not just the end of the last song
 async function recoverPlayback() {
   const g = S.lastGood; S.recovering = true;
+  const blip = reconnect($('.ctrl .seek')); let back = false;
   try {
     if (S.engine?.state !== 'ready') { const t0 = Date.now(); while (S.engine?.state !== 'ready' && Date.now() - t0 < 20000) await sleep(500); }
     S.engineId = null;
@@ -550,10 +551,12 @@ async function recoverPlayback() {
     const ctxOk = g.context && /^spotify:(playlist|album):|:collection$/.test(g.context);
     const bodies = [ctxOk && { context_uri: g.context, offset: { uri: g.uri }, position_ms }, { uris: [g.uri], position_ms }].filter(Boolean);
     for (const body of bodies) {
-      try { await api('/me/player/play', { method: 'PUT', query: { device_id: id }, body }); S.recoveredAt = Date.now(); window.amplite.engineNote?.('recovered playback'); toast('Playback dropped for a moment, so Amplite picked up where you left off.'); pollSoon(900); return; }
+      try { await api('/me/player/play', { method: 'PUT', query: { device_id: id }, body }); S.recoveredAt = Date.now(); window.amplite.engineNote?.('recovered playback'); back = true;
+        if (blip) blip.ok(); else toast('Playback dropped for a moment, so Amplite picked up where you left off.');
+        pollSoon(900); return; }
       catch {}
     }
-  } finally { S.recovering = false; }
+  } finally { S.recovering = false; if (!back) blip?.fail(); }
 }
 const pollSoon = (ms = 700) => setTimeout(poll, ms);
 const pollBurst = () => { pollSoon(350); pollSoon(1100); pollSoon(2200); };
@@ -1181,6 +1184,9 @@ function updatePlayerUI() {
   $('#shufBtn').classList.toggle('on', !!n?.shuffle);
   $('#repBtn').classList.toggle('on', !!n?.repeat);
   $('#repBtn').classList.toggle('one', n?.repeat === 2);
+  const rep = n ? n.repeat || 0 : null;
+  if (S.repWas != null && rep != null && rep !== S.repWas && rep) repeatSpin($('#repBtn'), rep === 2);
+  S.repWas = rep;
   A.shuf.classList.toggle('on', !!n?.shuffle);
   $('[data-amp="play"]', ampEl)?.classList.toggle('lit', !!n && !n.paused);
   $('[data-amp="pause"]', ampEl)?.classList.toggle('lit', !!n && n.paused && pos() > 500);
@@ -2699,12 +2705,13 @@ async function viewArtist(el, id, alive) {
     </div>
     <div class="pad"><section class="art-disc" id="artDiscSec"><div class="sec-head"><h2>Discography</h2></div>${skelCards(6)}</section>
       <section id="artSimilar"></section></div>`;
+  headliner(el);
   // monthly listeners (from Spotify's public artist page)
   D.listeners.then(v => { const m = $('#artMonthly'); if (!m || !alive()) return; if (v) { m.innerHTML = `<b>${esc(v)}</b> monthly listeners`; m.classList.remove('skel-stat'); m.classList.add('fade-in'); } else m.remove(); });
   // buttons
   el.querySelector('.art-actions').addEventListener('click', async e => {
     if (e.target.closest('[data-art-shuffle]')) { const ok = S.lists[0]?.tracks.filter(t => t.playable) || []; if (ok.length) playUris((await smartOrder(ok)).map(t => t.uri), 0); }
-    if (e.target.closest('[data-art-radio]')) artistRadio(ar, popular);
+    if (e.target.closest('[data-art-radio]')) artistRadio(ar, popular, el.querySelector('.art-photo'));
     const fb = e.target.closest('#followBtn'); if (fb) setFollow(ar, !fb.classList.contains('on'), fb);
   });
   isFollowing(ar).then(f => { const b = $('#followBtn'); if (!b || !alive()) return; b.disabled = false; if (f) { b.classList.add('on'); b.textContent = 'Following'; } });
@@ -2857,12 +2864,15 @@ async function renderSimilarArtists(list, alive) {
   g.innerHTML = found.length ? found.map(a => card({ kind: 'artist', id: a.id, uri: a.uri, title: a.name, sub: 'Artist', image: a.img, round: true })).join('') : '<p class="muted">Couldn’t look them up right now.</p>';
 }
 // Artist radio: their popular songs, then songs by similar artists, shuffled together.
-async function artistRadio(ar, popular) {
+async function artistRadio(ar, popular, photo) {
   toast(`Making ${ar.name} radio…`);
-  const res = await similarSongs(popular, { seedTracks: popular.slice(0, 6) }).catch(() => null);
-  const mix = spreadArtists([...popular.slice(0, 8), ...(res?.picks || [])]).filter(t => t.playable);
-  if (!mix.length) return toast('Couldn’t make a radio right now.');
-  playUris(mix.map(t => t.uri), 0);
+  const rings = radioRings(photo);
+  try {
+    const res = await similarSongs(popular, { seedTracks: popular.slice(0, 6) }).catch(() => null);
+    const mix = spreadArtists([...popular.slice(0, 8), ...(res?.picks || [])]).filter(t => t.playable);
+    if (!mix.length) return toast('Couldn’t make a radio right now.');
+    playUris(mix.map(t => t.uri), 0);
+  } finally { rings(); }
 }
 
 // Blends, Daylists and other Spotify-made playlists: Spotify's API leaves them out of your playlist list
@@ -3157,13 +3167,13 @@ async function renderQueue() {
 async function addManyToQueue(tracks) {
   let n = 0;
   for (const t of tracks) { try { await api('/me/player/queue', { method: 'POST', query: { uri: t.uri } }); n++; } catch (e) { if (!n) return toast(e.status === 404 ? 'Start playing something first, then add to the queue.' : e.message); break; } }
-  toast(`Added ${n} songs to queue`);
+  toast(`Added ${n} songs to queue`); if (n) queueDrop($('#queueBtn'), n);
   if (D.tab === 'queue') setTimeout(renderQueue, 500);
 }
 async function addToQueue(uri) {
   try {
     await api('/me/player/queue', { method: 'POST', query: { uri } });
-    toast('Added to queue');
+    toast('Added to queue'); queueDrop($('#queueBtn'));
     if (D.tab === 'queue') setTimeout(renderQueue, 500);
   } catch (e) { toast(e.status === 404 ? 'Start playing something first, then add to the queue.' : e.message); }
 }
@@ -3673,6 +3683,7 @@ async function aiGenerate() {
       ${AI.missing.length ? `<p class="muted small-note">Not found on Spotify: ${AI.missing.slice(0, 8).map(s => esc(`${s.artist} – ${s.title}`)).join(' · ')}${AI.missing.length > 8 ? ` and ${AI.missing.length - 8} more` : ''}</p>` : ''}
       <div class="ai-actions"><button class="btn" id="aiGo2">Try again</button><span class="flex1"></span>
         <button class="btn" id="aiPlay">${svg('play')} Play now</button><button class="btn primary" id="aiSave">Save as playlist</button></div></div>`);
+    if (seq === AI.seq && out.isConnected) fillIn(out.querySelectorAll('.ai-row'));
   } finally { if (seq === AI.seq) { AI.busy = false; if (go.isConnected) go.disabled = false; } }
 }
 async function aiSave(close) {
@@ -5383,6 +5394,7 @@ function bindEq(root) {
 }
 function toggleAmpEq() {
   setK('amp.eqOpen', !CFG.amp.eqOpen);
+  if (CFG.amp.eqOpen) requestAnimationFrame(() => eqRise(A.eq));
 }
 
 /* ---------------- UI prefs (sidebar, lite mode) ---------------- */
@@ -5642,7 +5654,7 @@ function showTab(tab) {
   pill($('#setTabs'), 'button.active', () => $$('#setTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab)));
   $$('.set-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === tab));
   previewAmp(tab === 'amp');
-  if (tab === 'audio') renderEngine();
+  if (tab === 'audio') { renderEngine(); requestAnimationFrame(() => eqRise($('.set-pane[data-pane="audio"] .eq-wrap'))); }
   if (tab === 'connect') { renderRemote(); window.amplite.discordStatus().then(renderDiscord); }
 }
 

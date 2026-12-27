@@ -1,4 +1,4 @@
-import { roll } from './motion.js';
+import { heatWave, podium, roll } from './motion.js';
 // Theme colors come back from the browser as rgb(); this turns them into #rrggbb.
 const hexOf = v => { v = String(v || '').trim(); const m = /^rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/i.exec(v); return m ? '#' + m.slice(1, 4).map(n => (+n).toString(16).padStart(2, '0')).join('') : v; };
 // Amplite Stats — "Wrapped, but always": your listening from Amplite's own history (kept on this PC),
@@ -248,7 +248,9 @@ function headline(d) {
 function topArtistsHTML(d) {
   const list = d.topArtists.slice(0, 8), max = list[0]?.ms || 1, info = infoMap();
   if (!list.length) return '';
-  return `<section class="st-card"><h3>Top artists</h3><ol class="st-rank">${list.map((a, i) => {
+  const face = a => { const inf = info[keyOf(a.name)]; return `<span class="st-face round" ${inf?.id ? `data-open="artist:${esc(inf.id)}"` : ''}>${inf?.img ? `<img src="${esc(inf.img)}" alt="" loading="lazy">` : C.svg('user')}</span>`; };
+  const pod = list.length >= 3 ? `<div class="st-pod" aria-hidden="true">${[1, 0, 2].map(i => `<div class="st-pod-c p${i + 1}">${i === 0 ? '<i class="st-crown"></i>' : ''}${face(list[i])}<b class="st-pod-name">${esc(list[i].name)}</b><span class="st-pod-b">${i + 1}</span></div>`).join('')}</div>` : '';
+  return `<section class="st-card"><h3>Top artists</h3>${pod}<ol class="st-rank">${list.map((a, i) => {
     const inf = info[keyOf(a.name)];
     return `<li data-tip="${esc(a.name)} — ${hm(a.ms)} · ${a.plays} play${a.plays === 1 ? '' : 's'}">
       <span class="st-n">${i + 1}</span>
@@ -490,12 +492,17 @@ async function render(skipLoad) {
     ${importBox}
     <p class="st-foot muted">Stats are kept only on this PC. <button class="link-btn" data-st-clear>Clear history</button></p>
   </div>`;
-  if (rolled !== range) { rolled = range; roll(el.querySelectorAll('.st-tile .st-v')); }
+  if (rolled !== range) { rolled = range; roll(el.querySelectorAll('.st-tile .st-v')); podium(el.querySelector('.st-pod')); heatWave(el.querySelector('.st-heat')); }
   // Artist pictures + genres arrive after (cached after the first time).
   const topA = d.topArtists.slice(0, 8);
   pool(topA, 2, a => artistInfo(a.name, a.id, true)).then(() => {
     if (!C.alive()) return;
-    const card = el.querySelector('.st-rank')?.closest('.st-card'); if (card) card.outerHTML = topArtistsHTML(d);
+    const card = el.querySelector('.st-rank')?.closest('.st-card'); if (!card) return;
+    // Swap in just the photos and links, so the podium keeps rising if it still is.
+    const t = document.createElement('div'); t.innerHTML = topArtistsHTML(d);
+    const fresh = t.firstElementChild, a = card.querySelectorAll('.st-face, .st-name'), b = fresh.querySelectorAll('.st-face, .st-name');
+    if (a.length !== b.length) return card.replaceWith(fresh);
+    a.forEach((x, i) => { x.innerHTML = b[i].innerHTML; for (const at of b[i].attributes) x.setAttribute(at.name, at.value); });
   });
   // Genre drift first, then the genre map reuses the same artist lookups.
   genreDrift(items).then(g => { lastG = g; if (!C.alive()) return; const slot = el.querySelector('#stDrift'); if (slot) slot.innerHTML = driftHTML(g, isLight()); })
