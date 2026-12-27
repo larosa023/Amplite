@@ -401,7 +401,9 @@ function trimSoon(ms) {
     'requestIdleCallback' in window ? requestIdleCallback(go, { timeout: 3000 }) : go();
   }, ms);
 }
-function trimIfBig() { if (window.ampliteMem && !mainHidden() && window.ampliteMem.cached() > 48) trimSoon(1500); }
+function trimIfBig() { if (window.ampliteMem && !mainHidden() && window.ampliteMem.cached() > 16) trimSoon(1500); }
+// While music plays and you're not clicking around, let go of covers and pages you've left every couple of minutes.
+setInterval(() => { if (window.ampliteMem && Date.now() - (S.navAt || 0) > 60000 && window.ampliteMem.cached() > 8) trimSoon(0); }, 120000);
 const pos = () => {
   const n = S.now; if (!n) return 0;
   return n.paused ? n.position : Math.min(n.duration, n.position + (performance.now() - n.ts));
@@ -1445,6 +1447,7 @@ async function navigate(name, arg = '', push = true) {
     }
   }
   clearTimeout(spin);
+  S.navAt = Date.now();
   trimIfBig();
   if (alive()) {
     markPlaying();
@@ -5575,7 +5578,7 @@ function settingsHTML() {
         + `<div class="set-row"><div class="lbl">Discord application ID<small>Discord needs an app to show the status under. Create one named <b>Amplite</b> at <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers/applications</a> → <b>New Application</b>, then copy its <b>Application ID</b> here.</small></div>
           <div class="ctl"><input class="set-text" id="discordId" placeholder="Application ID" spellcheck="false" autocomplete="off" maxlength="22"></div></div>
           <div class="set-row"><div class="lbl">Status</div><span class="muted" id="discordState">Off</span></div>`),
-    about: `<div class="about-logo"><span class="logo" data-logo></span><div><b>Amplite</b><span class="muted" id="aboutVer"></span>${IS_APP ? '<small class="muted about-mem" id="aboutMem"></small>' : ''}</div></div>`
+    about: `<div class="about-logo"><span class="logo" data-logo></span><div><b>Amplite</b><span class="muted" id="aboutVer"></span>${IS_APP ? '<small class="muted about-mem" id="aboutMem"></small><small class="muted about-mem" id="aboutMemParts"></small>' : ''}</div></div>`
       + grp('Help', `<div class="set-row"><div class="lbl">Something not working?<small>Saves a file with what’s going on (versions, devices, recent errors, engine log) to send for help. No passwords or tokens.</small></div><button class="btn ctl" id="aboutDiag">Save diagnostics…</button></div>
         ${IS_APP ? `<div class="set-row"><div class="lbl">Crash reports<small>Saved on this PC by themselves when something breaks. Nothing is sent anywhere, and no passwords or tokens are in them.</small></div><span class="row-btns"><button class="btn ctl" id="crashCopy">Copy latest</button><button class="btn ctl" id="crashOpen">Open folder</button></span></div>` : ''}
         <div class="set-row"><div class="lbl">What’s new<small>The changes in recent updates</small></div><button class="btn ctl" id="aboutNew">Show</button></div>`)
@@ -5706,8 +5709,13 @@ let memT;
 async function showMem() {
   clearTimeout(memT);
   const el = $('#aboutMem'); if (!el || !window.amplite?.memUsage || $('#settings').classList.contains('hidden')) return;
-  try { const m = await window.amplite.memUsage(); el.textContent = `Using ${m.mb + m.engineMb} MB of memory${m.engineMb ? ` (${m.mb} MB app, ${m.engineMb} MB audio engine)` : ''}`; } catch {}
-  memT = setTimeout(() => { if ($('.set-pane.active[data-pane="about"]')) showMem(); }, 3000);
+  try {
+    const m = await window.amplite.memUsage();
+    el.textContent = `Using ${m.mb} MB of memory${m.exact ? ', as Task Manager counts it' : ''}`;
+    el.title = m.parts.map(p => `${p.name}: ${p.mb} MB`).join('\n');
+    const b = $('#aboutMemParts'); if (b) b.textContent = m.parts.map(p => `${p.name} ${p.mb} MB`).join(' · ');
+  } catch {}
+  memT = setTimeout(() => { if ($('.set-pane.active[data-pane="about"]') && !$('#settings').classList.contains('hidden')) showMem(); }, 5000);
 }
 function showTab(tab) {
   pill($('#setTabs'), 'button.active', () => $$('#setTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab)));

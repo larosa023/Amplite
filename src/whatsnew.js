@@ -2,6 +2,10 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.44.2': [
+    ['Settings → About now shows the same memory number as Task Manager, with a breakdown underneath (app, pages, graphics, helpers, audio engine). In 1.44.1 it counted memory Windows sets aside but doesn’t use, so it showed far too much'],
+    ['Uses less memory while music plays: covers and pages you’ve left are let go sooner, and every couple of minutes when you’re not clicking around'],
+  ],
   '1.44.1': [
     ['Fixed: the phone remote’s QR code showed as a blank white square in Settings → Connections'],
     ['Fixed: the Mini Amp could stop updating its screen after the song changed'],

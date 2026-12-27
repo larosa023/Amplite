@@ -803,17 +803,31 @@ ipcMain.handle('lastfm', async (_e, action, a = {}) => {
 });
 // How much memory Amplite is using, added up like Task Manager's Memory column (private memory of
 // every Amplite process), plus the audio engine. Shown in Settings → About.
-ipcMain.handle('mem-usage', async () => {
-  let kb = 0;
-  for (const m of app.getAppMetrics()) kb += m.memory?.privateBytes || m.memory?.workingSetSize || 0;
-  let engineKb = 0;
-  const pid = engine?.proc?.pid;
-  if (pid && process.platform === 'win32') {
-    engineKb = await new Promise(res => require('child_process').execFile('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 3000 }, (err, out) => {
-      const m = !err && /"([\d.,\s]+) K"\s*$/.exec(String(out).trim()); res(m ? +m[1].replace(/[^\d]/g, '') : 0);
-    }));
-  }
-  return { mb: Math.round(kb / 1024), engineMb: Math.round(engineKb / 1024) };
+// Task Manager's Memory column is each process's private working set. Electron only reports
+// committed private bytes (much bigger) and the full working set (counts shared memory), so ask
+// Windows' own counters for the same number Task Manager shows. One answer at a time, reused for 4 s.
+const MEMQ = { at: 0, p: null, last: null };
+ipcMain.handle('mem-usage', () => {
+  if (MEMQ.p) return MEMQ.p;
+  if (MEMQ.last && Date.now() - MEMQ.at < 4000) return MEMQ.last;
+  const kinds = { Browser: 'App', Tab: 'Pages', GPU: 'Graphics', Utility: 'Helpers' };
+  const procs = app.getAppMetrics().map(m => ({ pid: m.pid, part: kinds[m.type] || 'Helpers', ws: (m.memory?.workingSetSize || 0) * 1024 }));
+  if (engine?.proc?.pid) procs.push({ pid: engine.proc.pid, part: 'Audio engine', ws: 0 });
+  const sum = got => {
+    const parts = {};
+    for (const p of procs) { const b = got.get(p.pid) ?? p.ws; parts[p.part] = (parts[p.part] || 0) + b; }
+    const mb = b => Math.round(b / 1048576);
+    return { mb: mb(Object.values(parts).reduce((a, b) => a + b, 0)), parts: Object.entries(parts).map(([name, b]) => ({ name, mb: mb(b) })).sort((a, b) => b.mb - a.mb), exact: got.size > 0 };
+  };
+  if (process.platform !== 'win32') return (MEMQ.last = sum(new Map()));
+  const filter = procs.map(p => `IDProcess=${p.pid}`).join(' OR ');
+  const cmd = `Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter '${filter}' | ForEach-Object { "$($_.IDProcess) $($_.WorkingSetPrivate)" }`;
+  MEMQ.p = new Promise(res => require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout: 9000 }, (err, out) => {
+    const got = new Map();
+    if (!err) for (const line of String(out).split(/\r?\n/)) { const m = /^(\d+) (\d+)$/.exec(line.trim()); if (m) got.set(+m[1], +m[2]); }
+    MEMQ.p = null; MEMQ.at = Date.now(); MEMQ.last = sum(got); res(MEMQ.last);
+  }));
+  return MEMQ.p;
 });
 ipcMain.handle('app-info', () => ({ version: app.getVersion(), packaged: app.isPackaged, os: `${process.platform} ${process.getSystemVersion?.() || ''} ${process.arch}`, electron: process.versions.electron, mem: Math.round(process.memoryUsage().rss / 1e6) }));
 ipcMain.on('update-check', () => {
