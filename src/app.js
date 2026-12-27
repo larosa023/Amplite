@@ -1,5 +1,5 @@
 import { glassDrop } from './glassdrop.js';
-import { ampDock, BARS, binDrop, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
+import { ampDock, BARS, binDrop, dropIn, flapFlip, keyLight, seekBubble, skinFlicker, vizSwitch, volRing, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -3748,7 +3748,9 @@ async function savePlDialog() {
       const pl = await api('/me/playlists', { method: 'POST', body: { name, description, public: isPublic } });
       closePlDialog(); toast(`Created “${name}”`);
       if (pl?.id && pend?.length) await addTracksTo({ id: pl.id, name }, pend);
-      await refreshPlaylists();
+      const below = flipRows($('#playlists'), '.pl-item[data-id]');
+      await refreshPlaylists(); below();
+      if (pl?.id) dropIn($(`#playlists [data-id="${CSS.escape(pl.id)}"]`));
       if (pl?.id) navigate('playlist', pl.id);
     } else {
       const body = { name, public: isPublic };
@@ -4273,7 +4275,8 @@ async function fsViz(name) {
 }
 function fsNextViz() {
   if (CFG.ui.lite) return toast('Visuals are off in lite mode.');
-  const all = ['off', 'ribbon', 'flow', 'kaleido', 'city']; setK('ui.fsViz', all[(all.indexOf(CFG.ui.fsViz || 'off') + 1) % all.length]); fsViz(true);
+  const all = ['off', 'ribbon', 'flow', 'kaleido', 'city'];
+  vizSwitch(CFG.ui.fsViz && CFG.ui.fsViz !== 'off' ? $('#fsViz') : null, () => { setK('ui.fsViz', all[(all.indexOf(CFG.ui.fsViz || 'off') + 1) % all.length]); return fsViz(true); });
 }
 async function fsVizColor() {
   const url = S.now?.album?.image; if (!FS.viz || !url || CFG.ui.fsViz === 'off') return;
@@ -5094,7 +5097,11 @@ function drawAmp() {
   }
   if (c.marquee) {
     const txt = c.lyricLine && S.lyricLine ? '♪ ' + S.lyricLine : n ? `${n.artists.map(a => a.name).join(', ')} - ${n.name}` : 'AMPLITE  ·  PICK A SONG TO START';
-    if (c.scroll === 'static') { if (txt !== V.text) { V.text = txt; setText(A.marq, txt); } }
+    // A new song: type its title onto the screen first, with a blinking cursor, then scroll as usual.
+    if (txt !== V.typed) { const song = !!n && !(c.lyricLine && S.lyricLine); V.typeAt = song && V.typed != null && !calm(ampEl) ? t : 0; V.typed = txt; }
+    const k = V.typeAt ? Math.floor((t - V.typeAt) / 45) : Infinity;
+    if (k < txt.length + 8) { setText(A.marq, txt.slice(0, Math.min(k, txt.length)) + ((t / 260 | 0) % 2 ? '_' : ' ')); V.text = ''; V.lastMarq = t; }
+    else if (c.scroll === 'static') { if (txt !== V.text) { V.text = txt; setText(A.marq, txt); } }
     else if (t - V.lastMarq > (SCROLL_MS[c.scroll] || 220)) {
       V.lastMarq = t;
       const full = txt + '        ';
@@ -5214,7 +5221,17 @@ async function restoreBackup() {
   document.body.append(m); m.querySelector('[data-r="yes"]').focus();
 }
 
+// Settings → Keyboard shortcuts: light up the key you just pressed.
+function lightShortcut(e) {
+  if ($('#settings')?.classList.contains('hidden') || e.repeat) return;
+  const pane = $('.set-pane.active[data-pane="about"]'); if (!pane) return;
+  const name = { ' ': 'Space', Escape: 'Esc', ArrowLeft: '← / →', ArrowRight: '← / →' }[e.key] || (e.key.length === 1 ? e.key.toUpperCase() : '');
+  if (!name) return;
+  const combo = (e.ctrlKey || e.metaKey ? 'Ctrl + ' : '') + name;
+  keyLight($$('kbd', pane).find(k => k.textContent.trim() === combo));
+}
 function onKey(e) {
+  lightShortcut(e);
   const tag = e.target?.tagName;
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openQuick(); return; }
   if (e.key === 'Escape' && QUICK?.close()) return;
@@ -5265,12 +5282,13 @@ function bind() {
   $('#fullBtn').onclick = openFull;
   $('#deviceBtn').onclick = playHere;
   $('#sleepBtn').onclick = sleepMenu;
-  $('#muteBtn').onclick = () => setVolume(S.volume > 0 ? 0 : S.lastVol || 0.5);
+  $('#muteBtn').onclick = () => { setVolume(S.volume > 0 ? 0 : S.lastVol || 0.5); volRing($('#muteBtn'), S.volume); };
 
   const seekBar = $('#seek');
   seekBar.oninput = () => { S.seeking = true; const f = seekBar.value / seekBar.max; seekBar.style.setProperty('--p', f * 100 + '%'); seekBar.parentElement.style.setProperty('--p', f * 100 + '%'); $('#tCur').textContent = fmt(f * (S.now?.duration || 0)); };
   seekBar.onchange = () => { seek(seekBar.value / seekBar.max * (S.now?.duration || 0)); S.seeking = false; seekBar._v = null; };
-  $('#vol').oninput = e => setVolume(e.target.value / 100);
+  $('#vol').oninput = e => { setVolume(e.target.value / 100); volRing($('#muteBtn'), S.volume); };
+  seekBubble($('#seek')?.closest('.wv-wrap'), f => S.now?.duration ? fmt(f * S.now.duration) : '');
 
   // Theme + user popovers
   $('#themeBtn').onclick = e => { e.stopPropagation(); if (!$('#themePanel').classList.toggle('hidden')) flipIn($$('#lookList .look-opt')); $('#userMenu').classList.add('hidden'); };
@@ -5410,7 +5428,7 @@ function bindEq(root) {
     const t = e.target;
     if (t.dataset.eqk === 'enabled') setK('eq.enabled', t.checked);
     else if (t.dataset.eqk === 'auto') setK('eq.auto', t.checked);
-    else if (t.dataset.eqk === 'preset' && EQ_PRESETS[t.value]) { CFG.eq.gains = [...EQ_PRESETS[t.value][1]]; CFG.eq.enabled = true; eqGlide = true; setK('eq.preset', t.value); }
+    else if (t.dataset.eqk === 'preset' && EQ_PRESETS[t.value]) { CFG.eq.gains = [...EQ_PRESETS[t.value][1]]; CFG.eq.enabled = true; eqGlide = true; setK('eq.preset', t.value); flapFlip(t); }
   });
   root.addEventListener('dblclick', e => { const t = e.target.closest('[data-eqi]'); if (t) { const g = [...CFG.eq.gains]; g[+t.dataset.eqi] = 0; CFG.eq.preset = 'custom'; setK('eq.gains', g); } });
 }
@@ -5629,7 +5647,12 @@ async function renderRemote(info) {
     const qr = (await loadQr())(0, 'M'); qr.addData(info.url); qr.make();
     const cv = $('#remoteQr'), x = cv.getContext('2d'), n = qr.getModuleCount(), q = 2, cell = Math.floor(cv.width / (n + q * 2)), off = Math.floor((cv.width - cell * n) / 2);
     x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = '#000';
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) x.fillRect(off + c * cell, off + r * cell, cell, cell);
+    // The squares draw in from one corner to the other.
+    const dark = []; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) dark.push([r, c]);
+    dark.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+    const dot = ([r, c]) => x.fillRect(off + c * cell, off + r * cell, cell, cell);
+    if (calm()) dark.forEach(dot);
+    else { let i = 0; const t0 = performance.now(), step = now => { const d = (now - t0) / 700 * 2 * n; while (i < dark.length && dark[i][0] + dark[i][1] <= d) dot(dark[i++]); if (i < dark.length && cv.isConnected) requestAnimationFrame(step); else while (i < dark.length) dot(dark[i++]); }; requestAnimationFrame(step); }
   } catch {}
 }
 
@@ -5722,7 +5745,7 @@ function bindSettings(root) {
       if (skin.dataset.skin === 'custom' && CFG.amp.skin !== 'custom' && SKINS[CFG.amp.skin]?.lcd) {
         const { name, ...cols } = SKINS[CFG.amp.skin]; CFG.amp.colors = { ...CFG.amp.colors, ...cols };
       }
-      setK('amp.skin', skin.dataset.skin); return;
+      setK('amp.skin', skin.dataset.skin); skinFlicker(ampEl.querySelector('.amp-lcd')); return;
     }
     const ac = e.target.closest('[data-accent]');
     if (ac) { wipe(e, () => { setK('ui.accent', ac.dataset.accent); applyAmp(); }); return; }
@@ -5909,10 +5932,10 @@ async function boot() {
       const q = /^eq:([a-z]+)$/.exec(cmd);
       if (q) { eqCommand(q[1]); return; }
       const abs = /^(vol|seek):=(\d+)$/.exec(cmd);
-      if (abs && abs[1] === 'vol') { setVolume(Math.min(100, +abs[2]) / 100); syncVolume(); return; }
+      if (abs && abs[1] === 'vol') { setVolume(Math.min(100, +abs[2]) / 100); syncVolume(); volRing($('#muteBtn'), S.volume); return; }
       if (abs && abs[1] === 'seek') { if (S.now?.duration) seek(Math.min(S.now.duration - 1000, +abs[2])); return; }
       const m = /^(vol|seek):([+-]\d+)$/.exec(cmd);
-      if (m && m[1] === 'vol') { setVolume(S.volume + +m[2] / 100); syncVolume(); return; }
+      if (m && m[1] === 'vol') { setVolume(S.volume + +m[2] / 100); syncVolume(); volRing($('#muteBtn'), S.volume); return; }
       if (m && m[1] === 'seek') { if (S.now?.duration) seek(Math.max(0, Math.min(S.now.duration - 1000, pos() + +m[2]))); return; }
       if (cmd === 'fullscreen-off') return closeFull(true);
       if (cmd === 'fullscreen') return toggleFull();

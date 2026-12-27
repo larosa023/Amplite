@@ -20,8 +20,13 @@
   body:not(.karaoke) .line .fill { display: none; }
   .next { font-size: calc(var(--size) * .55); font-weight: 600; color: rgba(255,255,255,.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-align: center; }
   body:not(.shownext) .next { display: none; }
-  .swap { animation: swap .28s ease; }
-  @keyframes swap { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .swap { animation: swap .42s cubic-bezier(.2,.8,.2,1); }
+  @keyframes swap { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+  .wrap { position: relative; }
+  /* the line that just finished floats off the top */
+  .gone { position: absolute; left: 0; right: 0; pointer-events: none; animation: gone .5s ease-in forwards; }
+  @keyframes gone { to { opacity: 0; transform: translateY(-26px); } }
+  @media (prefers-reduced-motion: reduce) { .swap, .gone { animation: none; } .gone { display: none; } }
   /* unlocked: show the frame so it can be found, dragged and resized */
   .edit { position: fixed; inset: 3px; border: 1.5px dashed rgba(255,255,255,.45); border-radius: 14px; pointer-events: none; display: none; }
   .bar { position: fixed; top: 8px; right: 10px; display: none; gap: 6px; align-items: center; -webkit-app-region: no-drag; }
@@ -56,6 +61,12 @@
     if (!p || !p.show) { w.classList.add('hide'); if (!locked) { $('lineText').textContent = '♪ Desktop lyrics'; $('fill').textContent = ''; $('next').textContent = 'Synced lyrics show here while music plays'; } lastId = ''; return; }
     w.classList.remove('hide');
     if (p.id !== lastId) {
+      const l0 = $('line');
+      if (lastId && $('lineText').textContent && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const g = l0.cloneNode(true); g.removeAttribute('id'); g.querySelectorAll('[id]').forEach(x => x.removeAttribute('id'));
+        g.classList.remove('swap'); g.classList.add('gone'); g.style.top = l0.offsetTop + 'px';
+        l0.parentNode.append(g); g.addEventListener('animationend', () => g.remove());
+      }
       $('lineText').textContent = p.line; $('fill').textContent = p.line; $('next').textContent = p.next || '';
       const l = $('line'); l.classList.remove('swap'); void l.offsetWidth; l.classList.add('swap');
       lastId = p.id;

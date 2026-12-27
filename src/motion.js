@@ -683,3 +683,58 @@ export function tuck(toastEl) {
   s.lastChild.animate([{ transform: 'translate(-16px,-18px) rotate(-14deg)', opacity: 0 }, { transform: 'translate(-8px,-14px) rotate(-6deg)', opacity: 1, offset: .35 }, { transform: 'translate(0,2px) scale(.7)', opacity: 0 }], { duration: 700, easing: 'cubic-bezier(.5,0,.5,1)', fill: 'forwards' });
   s.firstChild.animate([{ transform: 'none' }, { transform: 'scale(1.15,.88)', offset: .6 }, { transform: 'none' }], { duration: 700, easing: 'ease-out' });
 }
+
+// ---- 1.44: a fourth ten from the hub ----
+// Mini Amp skin change: the screen flickers like an old display and a bright line sweeps down it.
+export function skinFlicker(lcd) {
+  if (!lcd || calm(lcd)) return;
+  const s = lcd.ownerDocument.createElement('i'); s.className = 'skin-scan'; s.setAttribute('aria-hidden', 'true'); lcd.append(s); lcd.classList.add('flick');
+  lcd.animate([{ filter: 'none' }, { filter: 'brightness(1.8)', offset: .08 }, { filter: 'brightness(.6)', offset: .16 }, { filter: 'brightness(1.4)', offset: .24 }, { filter: 'none', offset: .4 }, { filter: 'none' }], { duration: 650 });
+  s.animate([{ transform: 'translateY(-100%)', opacity: 1 }, { transform: 'translateY(260%)', opacity: .2 }], { duration: 650, easing: 'cubic-bezier(.4,0,.6,1)' }).onfinish = () => { s.remove(); lcd.classList.remove('flick'); };
+}
+// A new playlist: its sidebar row drops in with a short glow.
+export function dropIn(row) {
+  if (calm() || !row) return;
+  row.animate([{ transform: 'translateY(-26px) scale(.94)', opacity: 0 }, { transform: 'translateY(3px)', opacity: 1, offset: .6 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'ease-out' });
+  row.animate([{ boxShadow: 'inset 0 0 0 2px var(--accent)', background: 'color-mix(in srgb, var(--accent) 20%, transparent)' }, { boxShadow: 'inset 0 0 0 2px transparent', background: 'transparent' }], { duration: 1400, delay: 300, easing: 'ease-out', fill: 'backwards' });
+}
+// Volume: a ring around the speaker button fills to the new level, then fades.
+let volT = 0;
+export function volRing(btn, v) {
+  if (calm() || !btn?.offsetWidth) return;
+  let r = btn.querySelector(':scope > .vol-ring');
+  if (!r) { r = document.createElement('span'); r.className = 'vol-ring'; r.setAttribute('aria-hidden', 'true'); r.innerHTML = '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" pathLength="1"/><circle class="f" cx="20" cy="20" r="17" pathLength="1"/></svg>'; btn.append(r); }
+  r.style.setProperty('--v', Math.max(0, Math.min(1, v)).toFixed(3)); r.classList.add('on');
+  clearTimeout(volT); volT = setTimeout(() => r.classList.remove('on'), 900);
+}
+// Full screen, next visual: the old one shrinks away to a dot and the new one grows out of it. `change` does the switch.
+export function vizSwitch(el, change) {
+  if (calm() || !el) return change();
+  el.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.08)', opacity: 0 }], { duration: 260, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' }).onfinish = async a => {
+    await change();
+    el.getAnimations().forEach(x => x.cancel());
+    el.animate([{ transform: 'scale(.08)', opacity: 0 }, { transform: 'scale(1.03)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'ease-out' });
+  };
+}
+// Equalizer preset: its name flips over like a train station board.
+export function flapFlip(el) { if (!calm(el) && el) el.animate([{ transform: 'perspective(300px) rotateX(-90deg)', opacity: .3 }, { transform: 'perspective(300px) rotateX(12deg)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'ease-out' }); }
+// Progress bar: a small bubble follows the mouse with the time you'd jump to.
+export function seekBubble(wrap, timeAt) {
+  if (!wrap) return;
+  const b = document.createElement('span'); b.className = 'seek-bub'; b.setAttribute('aria-hidden', 'true'); wrap.append(b);
+  const show = e => {
+    const r = wrap.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), t = timeAt(f);
+    if (!t) return b.classList.remove('on');
+    b.textContent = t; b.style.left = (f * 100).toFixed(2) + '%'; b.classList.add('on'); b.classList.toggle('still', calm());
+  };
+  wrap.addEventListener('pointermove', show);
+  wrap.addEventListener('pointerleave', () => b.classList.remove('on'));
+}
+// Settings → Keyboard shortcuts: the key you just pressed lights up in the list.
+export function keyLight(kbd) {
+  if (!kbd) return;
+  const row = kbd.closest('.set-row');
+  row?.classList.add('key-lit'); kbd.classList.add('key-lit');
+  if (!calm()) kbd.animate([{ transform: 'none' }, { transform: 'translateY(2px) scale(.94)', offset: .3 }, { transform: 'none' }], { duration: 300, easing: 'ease-out' });
+  setTimeout(() => { row?.classList.remove('key-lit'); kbd.classList.remove('key-lit'); }, 900);
+}

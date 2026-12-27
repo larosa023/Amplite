@@ -2,6 +2,13 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.44.0': [
+    ['A fourth set of ten animations from the animation hub. Moving over the progress bar shows a small bubble with the time you’d jump to, and changing the volume fills a ring around the speaker button'],
+    ['The Mini Amp types each new song title onto its screen with a blinking cursor, and changing its skin makes the screen flicker like an old display'],
+    ['A new playlist drops into the sidebar with a short glow. Picking an equalizer preset flips its name over like a train station board'],
+    ['In full screen, pressing V shrinks the old visual away and grows the new one in. Desktop lyrics now rise in from below and float off the top when a line ends'],
+    ['The phone remote’s QR code draws itself in, and in Settings → Keyboard shortcuts the key you press lights up in the list'],
+  ],
   '1.43.0': [
     ['A third set of ten animations from the animation hub. Dragging songs onto a sidebar playlist makes it swell as you hover, and deleting a playlist tips its row into a small bin while the others close the gap'],
     ['After a Last.fm import, the Stats bars grow up from the bottom as the plays land. The sleep timer’s last three seconds count down on the moon button, and the moon sets when the music stops'],
