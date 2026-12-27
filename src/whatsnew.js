@@ -2,6 +2,14 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.40.0': [
+    ['Pick your progress bar: 15 styles in Settings → General → Motion → Progress bar, like Pill, Bars, Blocks, Knob, Neon and Gradient. The bar changes as soon as you click one'],
+    ['The on and off switches in Settings stretch while you press them'],
+    ['Main buttons ripple out from where you press'],
+    ['Notices that say something is done, like Created, Saved or Added, start with a check that draws itself'],
+    ['Saving a new playlist without a name shakes the name box'],
+    ['They’re off in lite mode, and when Windows is set to show fewer animations'],
+  ],
   '1.39.0': [
     ['In Settings → Equalizer, a curve shows the shape of your EQ, and picking a preset springs the sliders and the curve to it'],
     ['When a notice offers Undo, a ring next to it runs down so you can see how long you have'],
