@@ -4568,11 +4568,15 @@ function renderLooks() {
   const looks = LOOKS.map(x => `<button class="look-opt${x.id === cur ? ' active' : ''}" data-look="${x.id}" title="${esc(x.blurb)}"><span class="look-prev look-prev-${x.id}" aria-hidden="true"><i></i><i></i><i></i></span><b>${esc(x.name)}</b></button>`).join('');
   const pals = l.palettes ? `<div class="pop-title look-sub">Colors for ${esc(l.name)}</div><div class="look-pals">${l.palettes.map((p, i) => `<button class="look-pal${i === pi ? ' active' : ''}" data-look-pal="${i}" title="${esc(p.name)}"><span style="background:${p.v.bg}"><i style="background:${p.v.accent}"></i><i style="background:${p.v.a2}"></i></span><em>${esc(p.name)}</em></button>`).join('')}</div>
     <p class="look-note">Want any color? Pick your own accent in Settings → General.</p>` : '';
-  for (const box of [$('#lookList'), $('#setLooks')].filter(Boolean)) box.innerHTML = `<div class="look-grid">${looks}</div>${pals}`;
+  const barNow = BAR_STYLES.some(([k]) => k === CFG.ui.barStyle) ? CFG.ui.barStyle : 'wave';
+  const bars = `<div class="pop-title look-sub">Progress bar</div><div class="bar-picks">${BAR_STYLES.map(([k, n]) => `<button class="bar-pick${k === barNow ? ' active' : ''}" data-bar-pick="${k}" title="${n}"><span class="bar-prev" data-bp="${k}" aria-hidden="true"><i class="bpt"></i><span class="bpv"><b></b></span></span><b>${n}</b></button>`).join('')}</div>`;
+  for (const box of [$('#lookList'), $('#setLooks')].filter(Boolean)) box.innerHTML = `<div class="look-grid">${looks}</div>${pals}${bars}`;
   $('#themePanel')?.classList.toggle('look-on', cur !== 'stock');
   $('#settings')?.classList.toggle('look-on', cur !== 'stock');
 }
 function lookClick(e) {
+  const bp = e.target.closest('[data-bar-pick]');
+  if (bp) { setK('ui.barStyle', bp.dataset.barPick); $$('.bar-pick').forEach(x => x.classList.toggle('active', x.dataset.barPick === bp.dataset.barPick)); return true; }
   const p = e.target.closest('[data-look-pal]'); if (p) { if (!p.classList.contains('active')) wipe(e, () => applyLook(S.lookId, +p.dataset.lookPal)); return true; }
   const b = e.target.closest('.look-opt[data-look]'); if (b) { if (!b.classList.contains('active')) wipe(e, () => applyLook(b.dataset.look)); return true; }
   return false;
@@ -5432,8 +5436,7 @@ function settingsHTML() {
         + seg('ui.dlLook', 'Look', [['shadow', 'Text only'], ['pill', 'Dark backdrop']])
         + sw('ui.dlKaraoke', 'Karaoke fill', 'The line fills in with your accent color as it’s sung')
         + sw('ui.dlNext', 'Show the next line', 'Smaller, underneath')) : '')
-      + grp('Motion', seg('ui.barStyle', 'Progress bar', BAR_STYLES, 'Changes right away, so you can see it in the player below')
-        + sw('ui.tilt', '3D covers', 'Covers lean toward the mouse and catch the light')
+      + grp('Motion', sw('ui.tilt', '3D covers', 'Covers lean toward the mouse and catch the light')
         + sw('ui.pageMove', 'Moving pages', 'Pages slide in from where you’re heading, and cards arrive one after another'))
       + grp('Performance', sw('ui.lite', 'Lite mode', 'Turns off animations, blur and shadows to save CPU/GPU')
         + (IS_APP ? sw('ui.hwAccel', 'Hardware acceleration', 'Turning it off can lower memory use on PCs with weak graphics; uses a bit more CPU (takes effect after restart)') : ''))
