@@ -132,6 +132,9 @@ class Engine {
     this.log(`--- start ${new Date().toISOString()} · ${path.basename(bin)} ${args.filter(a => !a.includes(path.sep)).join(' ')}`);
     const onLine = line => {
       if (!line.trim() || this.proc !== p) return; // ignore output from an engine we've already replaced
+      // What's coming out of the speakers right now (amplite_pos.rs). Every few seconds, so it stays out of the log.
+      const at = line.match(/^AMPLITE_POS (\S*) (-?\d+)$/);
+      if (at) { this.send({ pos: { uri: at[1], ms: +at[2], at: Date.now() } }); return; }
       this.log(line);
       const who = line.match(/Authenticated as '([^']+)'/i);
       if (/Browse to:/i.test(line)) this.set('auth', 'Approve Amplite in your browser (one time only)');

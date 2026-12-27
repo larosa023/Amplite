@@ -274,6 +274,8 @@ ipcMain.handle('lyrics', async (_e, q = {}) => {
     if (exact) return exact;
     const list = await get('https://lrclib.net/api/search?' + new URLSearchParams({ track_name: q.track, artist_name: q.artist }));
     if (!Array.isArray(list) || !list.length) return null;
+    // Timings from another version of the song (a longer intro, a live take) would drift, so only its words are used.
+    for (const l of list) if (l.syncedLyrics && q.duration && l.duration && Math.abs(l.duration - q.duration) > 4) { l.plainLyrics ||= l.syncedLyrics.replace(/^(\[[^\]]*\])+ ?/gm, ''); l.syncedLyrics = null; }
     // Prefer synced lyrics whose length matches the song.
     list.sort((a, b) => (!!b.syncedLyrics - !!a.syncedLyrics) || Math.abs((a.duration || 0) - q.duration) - Math.abs((b.duration || 0) - q.duration));
     return list[0];

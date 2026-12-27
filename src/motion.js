@@ -109,7 +109,8 @@ export function flipIn(cards) {
 // lyric-roll: the line being sung fills with color, left to right, and across wrapped lines.
 // `at` is how far into the line the song is; calling again with the same element only keeps it in time.
 const singing = new Map(); // slot -> { el, a }
-export function sing(slot, el, dur, at, paused) {
+export function sing(slot, el, words, at, paused) {
+  const dur = words?.dur;
   const s = singing.get(slot);
   if (s && (s.el !== el || !el?.isConnected || calm())) { s.a.cancel(); s.el.classList.remove('mo-sing'); singing.delete(slot); }
   if (!el || calm() || !(dur > 0)) return;
@@ -117,14 +118,38 @@ export function sing(slot, el, dur, at, paused) {
   if (!a) {
     if (!el.firstElementChild) { const w = document.createElement('span'); w.textContent = el.textContent; el.replaceChildren(w); }
     el.classList.add('mo-sing');
-    a = el.firstElementChild.animate([{ backgroundPosition: '100% 0' }, { backgroundPosition: '0% 0' }], { duration: dur, fill: 'both', easing: `steps(${Math.max(8, Math.round(dur / 45))})` }); // ~22 small steps a second look smooth and cost a third
-    singing.set(slot, { el, a }); a.currentTime = Math.max(0, Math.min(dur, at));
+    a = el.firstElementChild.animate(words.at.map(([t, x]) => ({ offset: t, backgroundPosition: `${(100 - x * 100).toFixed(2)}% 0` })), { duration: dur, fill: 'both', easing: `steps(${Math.max(8, Math.round(dur / 45))})` }); // ~22 small steps a second look smooth and cost a third
+    singing.set(slot, { el, a }); a.currentTime = Math.min(dur, at);
   }
-  if (Math.abs(Math.min(dur, a.currentTime ?? 0) - Math.max(0, Math.min(dur, at))) > 180) a.currentTime = Math.max(0, Math.min(dur, at)); // you skipped around
+  if (Math.abs(Math.min(dur, a.currentTime ?? 0) - Math.min(dur, at)) > 60) a.currentTime = Math.min(dur, at); // keep it on the song, and follow when you skip around
   if (paused && a.playState === 'running') a.pause(); else if (!paused && a.playState === 'paused') a.play();
 }
-// How long a line takes to sing: until the next one, but no longer than its words need (a solo may follow).
-export const singTime = (text, gap) => Math.max(400, Math.min(gap * .94, 700 + (text || '').length * 110));
+// When each word of a line is sung. Most lyrics only say when a line starts, so the rest is worked out from the
+// song itself: how fast its busier lines go by gives the singer's pace, long words get longer, and commas get a breath.
+const beats = w => Math.max(1, (w.toLowerCase().replace(/[^a-zà-ÿ']/g, '').replace(/(?<=[^aeiouy])e(s|d)?$/, '').match(/[aeiouyà-ÿ]+/g) || []).length || Math.ceil(w.length / 3)) + (/[,;:.!?)—-]$/.test(w) ? .6 : 0);
+const beatsIn = text => text.split(/\s+/).filter(Boolean).reduce((n, w) => n + beats(w), 0);
+const paces = new WeakMap(); // a song's lines -> ms per syllable
+function pace(lines) {
+  if (!paces.has(lines)) {
+    const v = lines.slice(0, -1).map((l, i) => l.text ? (lines[i + 1].t - l.t) / beatsIn(l.text) : 0).filter(x => x > 60).sort((a, b) => a - b);
+    paces.set(lines, Math.max(110, Math.min(480, (v[Math.floor(v.length * .4)] || 260) * .92)));
+  }
+  return paces.get(lines);
+}
+// -> { dur, at: [[time 0..1, how much of the line is lit 0..1], …] }
+export function wordTimes(lines, i, songEnd) {
+  const l = lines[i]; if (!l?.text) return null;
+  const gap = Math.max(300, (lines[i + 1]?.t ?? songEnd) - l.t);
+  if (l.words?.length) { // this song's lyrics say when each word is sung
+    const len = l.text.length || 1, dur = Math.max(200, Math.min(gap, (l.end ?? l.words.at(-1).t + 400) - l.t)), at = [[0, 0]];
+    for (const w of l.words) at.push([Math.max(at.at(-1)[0], Math.min(1, (w.t - l.t) / dur)), Math.min(1, w.from / len)]);
+    at.push([1, 1]); return { dur, at };
+  }
+  const parts = l.text.match(/\S+\s*/g) || [], all = parts.reduce((n, w) => n + beats(w.trim()), 0), dur = Math.max(300, Math.min(gap * .96, all * pace(lines)));
+  let b = 0, c = 0; const at = [[0, 0]];
+  for (const w of parts) { b += beats(w.trim()); c += w.length; at.push([Math.min(1, b / all), Math.min(1, c / l.text.length)]); }
+  at[at.length - 1] = [1, 1]; return { dur, at };
+}
 // The new line glides up into place.
 export function rollIn(els) { if (!calm()) els.forEach(x => x?.animate([{ transform: 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: getComputedStyle(x).opacity }], { duration: 420, easing: OUT })); }
 

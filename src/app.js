@@ -1,5 +1,5 @@
 import { glassDrop } from './glassdrop.js';
-import { BARS, bump, copied, coverSpot, doneCheck, drain, dropCover, eqShape, flipIn, heading, heart, initRipple, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, rememberCover, reorder, riseFull, rollIn, shake, sing, singTime, sinkFull, slideArt, speaker, undoRing, wash, wipe } from './motion.js';
+import { BARS, bump, copied, coverSpot, doneCheck, drain, dropCover, eqShape, flipIn, heading, heart, initRipple, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, rememberCover, reorder, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -65,7 +65,7 @@ const AMP_DEFAULTS = {
   scroll: 'normal', time: 'elapsed', opacity: 100, onTop: true, snap: true, corner: 'none', eqOpen: false, plOpen: false, lyricLine: false,
 };
 const EQ_DEFAULTS = { enabled: false, preamp: 0, auto: true, preset: 'flat', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
-const DEFAULTS = { ui: { sideMin: false, lite: false, accent: '', closeToTray: true, startup: 'off', hwAccel: true, taskbar: true, discord: false, discordAppId: '', smartShuffle: true, radio: true, remote: false, deskLyrics: false, dlLocked: false, dlSize: 'm', dlLook: 'shadow', dlNext: true, dlKaraoke: true, wavy: true, barStyle: 'wave', tilt: true, pageMove: true, fsViz: 'off' }, eq: EQ_DEFAULTS, amp: AMP_DEFAULTS, audio: { bitrate: 320, normalise: false, source: 'auto', hideSpotify: true } };
+const DEFAULTS = { ui: { sideMin: false, lite: false, accent: '', closeToTray: true, startup: 'off', hwAccel: true, taskbar: true, discord: false, discordAppId: '', smartShuffle: true, radio: true, remote: false, deskLyrics: false, dlLocked: false, dlSize: 'm', dlLook: 'shadow', dlNext: true, lyrLate: 0, dlKaraoke: true, wavy: true, barStyle: 'wave', tilt: true, pageMove: true, fsViz: 'off' }, eq: EQ_DEFAULTS, amp: AMP_DEFAULTS, audio: { bitrate: 320, normalise: false, source: 'auto', hideSpotify: true } };
 const BAR_STYLES = [['wave', 'Wave'], ['classic', 'Classic'], ['pill', 'Pill'], ['rail', 'Rail'], ['thin', 'Thin'], ['knob', 'Knob'], ['bars', 'Bars'], ['segments', 'Blocks'], ['dots', 'Dots'], ['dashes', 'Dashes'], ['gradient', 'Gradient'], ['neon', 'Neon'], ['glow', 'Glow'], ['shimmer', 'Shimmer'], ['flow', 'Flow']]; // progress bar styles, Settings → General → Motion
 const clone = o => JSON.parse(JSON.stringify(o));
 const CFG = (() => {
@@ -401,6 +401,18 @@ const pos = () => {
   const n = S.now; if (!n) return 0;
   return n.paused ? n.position : Math.min(n.duration, n.position + (performance.now() - n.ts));
 };
+// Amplite's own player says what is being heard right now. Spotify's answer comes over the network and counts
+// music that is decoded but still waiting to be played, so it can be half a second off.
+function heardAt() {
+  const e = S.engPos, n = S.now;
+  if (!e || !n || n.paused || n.source !== 'remote' || n.device !== S.engine?.name || performance.now() - e.ts > 15000) return;
+  const at = e.ms + performance.now() - e.ts, off = Math.abs(at - pos());
+  if (e.uri !== n.uri ? off > 2500 : off > 2500 && S.opt?.position != null && Date.now() < S.opt.until) return; // another song, or from before you skipped
+  n.position = at; n.ts = performance.now();
+}
+// Where the lyrics are: the song, plus your own correction for speakers that play late (Bluetooth).
+const lyrPos = () => pos() - (+CFG.ui.lyrLate || 0);
+const LYR_LEAD = 120; // a line shows just before it is sung, so you can read it in time
 
 /* ---------------- Web Playback SDK ---------------- */
 function initSDK() {
@@ -494,6 +506,7 @@ async function poll() {
         api('/me/player/volume', { method: 'PUT', query: { volume_percent: 100, device_id: d.device.id } }).catch(() => {});
       }
     } else if (vp != null && Date.now() - (S.volAt || 0) > 2000 && Math.abs(vp / 100 - S.volume) > 0.01) { S.volume = vp / 100; syncVolume(); }
+    heardAt();
     saveNow();
     updatePlayerUI();
   } catch { S.pollFails = (S.pollFails || 0) + 1; }
@@ -749,6 +762,7 @@ function applyAudio() {
 }
 function initEngine() {
   window.amplite.onEngine(st => {
+    if (st.pos) { S.engPos = { uri: st.pos.uri, ms: st.pos.ms, ts: performance.now() - Math.max(0, Math.min(1000, Date.now() - st.pos.at)) }; heardAt(); return; }
     const was = S.engine?.state;
     S.engine = st;
     if (st.loading && st.loading !== S.engineLoading) { S.engineLoading = st.loading; pollSoon(700); }
@@ -881,14 +895,14 @@ async function resume() {
   if (!S.now && !showSaved()) return toast('Pick something to play first.');
   if (S.now.source === 'saved') return playSaved();
   if (isLocal()) return S.player.resume();
-  acted({ paused: false }); S.now.position = pos(); S.now.paused = false; S.now.ts = performance.now(); updatePlayerUI();
+  S.engPos = null; acted({ paused: false }); S.now.position = pos(); S.now.paused = false; S.now.ts = performance.now(); updatePlayerUI();
   try { await api('/me/player/play', { method: 'PUT' }); pollSoon(900); } catch (e) { S.opt = null; fail(e); pollSoon(200); }
 }
 async function pause() {
   if (!S.now) return;
   if (isLocal()) return S.player.pause();
   if (S.lastGood) S.lastGood.playing = false;
-  acted({ paused: true }); S.now.position = pos(); S.now.paused = true; updatePlayerUI();
+  S.engPos = null; acted({ paused: true }); S.now.position = pos(); S.now.paused = true; updatePlayerUI();
   try { await api('/me/player/pause', { method: 'PUT' }); pollSoon(900); } catch (e) { S.opt = null; fail(e); pollSoon(200); }
 }
 const togglePlay = () => { activate(); return !S.now || S.now.paused ? resume() : pause(); };
@@ -913,7 +927,7 @@ async function prev() {
 async function seek(ms) {
   if (!S.now) return;
   ms = Math.max(0, Math.round(ms));
-  S.now.position = ms; S.now.ts = performance.now();
+  S.engPos = null; S.now.position = ms; S.now.ts = performance.now();
   if (S.now.source === 'saved' && S.now.paused) return updatePlayerUI(); // Play starts from there
   if (isLocal()) return S.player.seek(ms);
   acted({ position: ms, uri: S.now.uri, ts: performance.now() });
@@ -1226,6 +1240,11 @@ function markPlaying() {
 }
 const TB = {};
 function tickBar() {
+  // The next line is due before the regular tick comes round: be there on time.
+  if (S.now && !S.now.paused && !TB.soon) {
+    const p = lyrPos() + LYR_LEAD, next = [LK.lyrId === S.now.id ? LK.lines : [], D.cur === S.now.id ? D.lines : []].map(l => l.find(x => x.t > p)?.t ?? Infinity), ms = Math.min(...next) - p;
+    if (ms < 245) TB.soon = setTimeout(() => { TB.soon = 0; tickBar(); }, ms + 4);
+  }
   if (!TB.cur) { TB.cur = $('#tCur'); TB.dur = $('#tDur'); TB.seek = $('#seek'); }
   if (D.lines.length) tickLyrics();
   if (S.ampRep) ampRepeatTick(S.now, pos(), S.now?.duration || 0);
@@ -4073,11 +4092,19 @@ function bindAmpPl() {
 
 // ---- lyrics (LRCLIB) ----
 function parseLrc(text) {
-  const out = [];
+  const out = [], ms = (m, sec) => (+m * 60 + +sec) * 1000;
+  // [offset:+500] shifts every line: a positive number means the words should come sooner.
+  const shift = +(text || '').match(/^\[offset:\s*([+-]?\d+)\s*\]/mi)?.[1] || 0;
   for (const line of (text || '').split(/\r?\n/)) {
     const tags = [...line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
-    const words = line.replace(/\[[^\]]*\]/g, '').trim();
-    for (const m of tags) out.push({ t: (+m[1] * 60 + +m[2]) * 1000, text: words });
+    const raw = line.replace(/\[[^\]]*\]/g, '').trim();
+    // Some songs also say when each word starts: <00:12.34> word <00:12.80> word
+    const words = []; let words_ = '', end;
+    for (const [, m, sec, w] of raw.matchAll(/<(\d+):(\d+(?:\.\d+)?)>([^<]*)/g)) {
+      if (w.trim()) { words.push({ t: ms(m, sec) - shift, from: words_.length }); words_ += w.trimStart(); end = undefined; } else end = ms(m, sec) - shift;
+    }
+    const plain = raw.replace(/<\d+:\d+(?:\.\d+)?>/g, '').replace(/\s+/g, ' ').trim();
+    for (const m of tags) out.push({ t: ms(m[1], m[2]) - shift, text: plain, ...(words.length && tags.length === 1 ? { words, end } : {}) });
   }
   return out.sort((a, b) => a.t - b.t);
 }
@@ -4121,11 +4148,11 @@ function centerIn(box, el) {
 // Highlights the current line (drawer) and feeds the mini amp's lyric display.
 function tickLyrics(force) {
   if (!D.lines.length || S.now?.id !== D.cur) { S.lyricLine = ''; return; }
-  const p = pos() + 150;
+  const p = lyrPos() + LYR_LEAD;
   let i = D.lines.length - 1; while (i >= 0 && D.lines[i].t > p) i--;
   S.lyricLine = i >= 0 ? D.lines[i].text : '';
   if (FS.open) fsLyric(i);
-  const l = D.lines[i], fill = (slot, el) => sing(slot, l?.text ? el : null, l && singTime(l.text, (D.lines[i + 1]?.t ?? S.now.duration) - l.t), l ? p - l.t : 0, S.now.paused);
+  const l = D.lines[i], fill = (slot, el) => sing(slot, l?.text ? el : null, l && wordTimes(D.lines, i, S.now.duration), l ? p - LYR_LEAD - l.t : 0, S.now.paused);
   if (FS.open) fill('full', $('#fsLines.synced p.on'));
   if (D.tab === 'lyrics' && i === D.active && !force) fill('panel', $('#drawerBody .lyrics p.on'));
   if (i === D.active && !force) return;
@@ -4329,17 +4356,17 @@ function deskLyricsTick() {
     if (DLY.id !== 'none') { DLY.id = 'none'; window.amplite.deskLyrics({ show: false }); }
     return;
   }
-  const p = pos() + 150;
+  const p = lyrPos() + LYR_LEAD;
   let i = lines.length - 1; while (i >= 0 && lines[i].t > p) i--;
   const cur = lines[i], next = lines[i + 1];
-  const id = `${n.id}:${i}`, start = cur ? cur.t : 0, end = next ? next.t : (n.duration || start + 4000);
+  const id = `${n.id}:${i}`, start = cur ? cur.t : 0, end = cur?.text ? cur.t + wordTimes(lines, i, n.duration || cur.t + 4000).dur : next ? next.t : start + 4000;
   // Resend on a new line, play/pause, or when the song jumped (seek) — not on every poll.
   const expect = DLY.base ? DLY.base.p + (n.paused ? 0 : Date.now() - DLY.base.at) : p;
-  if (id !== DLY.id || !!n.paused !== DLY.paused || Math.abs(expect - p) > 800) {
+  if (id !== DLY.id || !!n.paused !== DLY.paused || Math.abs(expect - p) > 120) {
     DLY.id = id; DLY.paused = !!n.paused; DLY.base = { p, at: Date.now() };
-    window.amplite.deskLyrics({ show: !!(cur && cur.text), id, line: cur?.text || '', next: next?.text || '', start, end, pos: p, paused: !!n.paused });
+    window.amplite.deskLyrics({ show: !!(cur && cur.text), id, line: cur?.text || '', next: next?.text || '', start, end, pos: p - LYR_LEAD, paused: !!n.paused });
   }
-  if (!n.paused && next) DLY.t = setTimeout(deskLyricsTick, Math.max(40, next.t - p + 30));
+  if (!n.paused && next) DLY.t = setTimeout(deskLyricsTick, Math.max(40, next.t - p + 4));
 }
 function applyDeskLyrics() {
   if (!IS_APP) return;
@@ -4678,15 +4705,15 @@ function lookTick() {
   const box = lookBox(); if (!box) return;
   if (S.now && Date.now() - (LK.qAt || 0) > 20000 && !document.hidden) lookQueue();
   const n = S.now, d = n?.duration || 0, p = pos();
-  let line = '', next = '';
-  if (LK.lines.length && LK.lyrId === n?.id) { let i = LK.lines.length - 1; while (i >= 0 && LK.lines[i].t > p + 150) i--; line = LK.lines[i]?.text || (i >= 0 ? '♪' : ''); next = LK.lines[i + 1]?.text || ''; }
+  let line = '', next = ''; const lp = lyrPos();
+  if (LK.lines.length && LK.lyrId === n?.id) { let i = LK.lines.length - 1; while (i >= 0 && LK.lines[i].t > lp + LYR_LEAD) i--; line = LK.lines[i]?.text || (i >= 0 ? '♪' : ''); next = LK.lines[i + 1]?.text || ''; }
   const l1 = box.querySelector('.lk-l1'), was = l1?.textContent;
   paintTick(box, { p, d, line, next });
   if (l1 && LK.lines.length) {
-    const i = LK.lines.findLastIndex(l => l.t <= p + 150), l = LK.lines[i];
+    const i = LK.lines.findLastIndex(l => l.t <= lp + LYR_LEAD), l = LK.lines[i];
     if (line && line !== was) rollIn([l1, box.querySelector('.lk-l2')]);
     if (LK.lyrAt !== i) { LK.lyrAt = i; sing('look'); } // the same words can be sung twice in a row
-    sing('look', l?.text ? l1 : null, l && singTime(l.text, (LK.lines[i + 1]?.t ?? d) - l.t), l ? p + 150 - l.t : 0, n?.paused);
+    sing('look', l?.text ? l1 : null, l && wordTimes(LK.lines, i, d), l ? lp - l.t : 0, n?.paused);
   }
   const ck = box.querySelector('[data-rw="clock"]'); if (ck) { const v = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); if (ck.textContent !== v) ck.textContent = v; }
 }
@@ -5436,6 +5463,7 @@ function settingsHTML() {
         + seg('ui.dlLook', 'Look', [['shadow', 'Text only'], ['pill', 'Dark backdrop']])
         + sw('ui.dlKaraoke', 'Karaoke fill', 'The line fills in with your accent color as it’s sung')
         + sw('ui.dlNext', 'Show the next line', 'Smaller, underneath')) : '')
+      + grp('Lyrics', rng('ui.lyrLate', 'Lyrics timing', -500, 1000, 50, ' ms', 'If the words come too early, move this right. Bluetooth headphones play a little late, so they often need 150 to 250'))
       + grp('Motion', sw('ui.tilt', '3D covers', 'Covers lean toward the mouse and catch the light')
         + sw('ui.pageMove', 'Moving pages', 'Pages slide in from where you’re heading, and cards arrive one after another'))
       + grp('Performance', sw('ui.lite', 'Lite mode', 'Turns off animations, blur and shadows to save CPU/GPU')

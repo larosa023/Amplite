@@ -2,6 +2,12 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.40.2': [
+    ['Lyrics are in time with the music. They could run about half a second early, most of all after skipping around or when one song ran into the next. Amplite’s player now says exactly what you’re hearing, and the lyrics follow that'],
+    ['The words of a line fill at the singer’s pace, with longer words taking longer, instead of at one fixed speed'],
+    ['New: Settings → General → Lyrics timing, for Bluetooth headphones and other speakers that play a little late'],
+    ['Lyrics timed to a different version of a song show as plain words instead of drifting'],
+  ],
   '1.40.1': [
     ['The progress bar picker moved to the palette button’s Look panel: 15 tiles, each a small preview of the bar, and the one you pick is outlined. Click a tile and the player changes right away. It’s in Settings → Looks too'],
   ],
