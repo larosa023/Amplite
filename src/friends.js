@@ -1,5 +1,6 @@
 // Friends: what your friends are playing right now (through their Last.fm), and how your taste
 // compares with theirs, with a "You & them" playlist of what you both love. Loaded only when opened.
+import { stagger } from './motion.js';
 let X = null, timer = null;
 const lf = (op, user, extra = {}) => window.amplite.lastfm('user', { op, user, ...extra }).then(r => { if (!r?.ok) throw new Error(r?.error || 'Last.fm didn’t answer'); return r.data; });
 const key = s => (s || '').toLowerCase().replace(/^the\s+/, '').replace(/\s*[([].*?[)\]]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
@@ -14,7 +15,7 @@ function card(u) {
       <div class="fr-who"><b>${esc(i.real || u)}</b><small>${i.real ? esc(u) + ' · ' : ''}${i.plays ? `${i.plays.toLocaleString()} scrobbles` : 'Last.fm'}</small></div>
       <button class="icon-btn fr-x" data-fr="remove" title="Remove ${esc(u)}">${svg('x')}</button></header>
     ${n ? `<div class="fr-now${n.now ? ' live' : ''}">${n.image ? `<img src="${esc(n.image)}" alt="">` : `<span class="ph">${svg('music')}</span>`}
-      <div><small>${n.now ? '<i></i>Listening now' : `Played ${ago(n.ts)}`}</small><b>${esc(n.title)}</b><span>${esc(n.artist)}</span></div>
+      <div><small>${n.now ? '<i></i>Listening now<span class="fr-bars" aria-hidden="true"><b></b><b></b><b></b></span>' : `Played ${ago(n.ts)}`}</small><b>${esc(n.title)}</b><span>${esc(n.artist)}</span></div>
       <button class="icon-btn" data-fr="play" title="Play it here">${svg('play')}</button></div>` : `<div class="fr-now empty">${NOW.has(u.toLowerCase()) ? 'Nothing played yet' : 'Loading…'}</div>`}
     <div class="fr-compat" id="fc-${esc(u.toLowerCase())}">${c ? compatHTML(u, c) : `<button class="btn ctl" data-fr="compat">${svg('heart')} How do our tastes match?</button>`}</div>
   </article>`;
@@ -88,7 +89,7 @@ export async function viewFriends(el, ctx, alive) {
       <form class="fr-add" id="frAdd"><input id="frName" placeholder="Last.fm username" maxlength="15" spellcheck="false" autocomplete="off"><button class="btn primary">Add friend</button></form></header>
     <div id="frSugg" class="fr-sugg"></div><div id="frList" class="fr-grid"></div></div>`;
   function esc(s) { return X.esc(s); }
-  draw(el);
+  draw(el); stagger(el.querySelectorAll('.fr-card'), { dy: 12, step: 70 });
   const add = async name => {
     name = name.trim(); if (!name) return;
     if (friends().some(f => f.toLowerCase() === name.toLowerCase())) return X.toast(`${name} is already here.`);

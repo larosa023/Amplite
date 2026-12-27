@@ -1,5 +1,6 @@
 // Theme maker: pick a few colors, a font and corners, see the whole app change live, save it as
 // your own theme. Themes export to / import from small .amptheme files (JSON) you can share.
+import { themeMix } from './motion.js';
 let X = null, draft = null, before = null, editing = null;
 
 const PICKS = [['bg', 'Background'], ['panel', 'Sidebar & panels'], ['elev', 'Cards & menus'], ['text', 'Text'], ['muted', 'Secondary text'], ['accent', 'Accent'], ['viz-mid', 'Visualizer middle'], ['viz-hi', 'Visualizer top']];
@@ -101,7 +102,8 @@ export function openThemeMaker(ctx, id) {
       const list = X.customThemes(), name = draft.name.trim() || 'My theme';
       const t2 = { id: editing || 'c-' + Date.now().toString(36), name, vars: clean(draft.vars), font: draft.font || '', square: !!draft.square };
       X.store.set('customThemes', editing ? list.map(x => x.id === editing ? t2 : x) : [...list, t2]);
-      close(true); X.renderThemes(); X.applyTheme(t2.id); X.toast(`Saved “${name}”`);
+      const at = e.target.closest('#tmSave').getBoundingClientRect();
+      close(true); X.renderThemes(); X.applyTheme(t2.id); X.toast(`Saved “${name}”`); themeMix(at);
     }
   };
   draw(); preview();

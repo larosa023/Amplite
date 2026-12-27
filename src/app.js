@@ -1,5 +1,5 @@
 import { glassDrop } from './glassdrop.js';
-import { BARS, bump, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, headliner, heading, heart, initRipple, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
+import { ampDock, BARS, bump, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -942,6 +942,7 @@ async function stop() { if (S.now?.source === 'saved' && S.now.paused) return; a
 // it shuffles what's coming up and replays it in the new order, and repeats a song by starting it again.
 async function toggleShuffle() {
   if (!S.now) return;
+  if (!(S.ampShuf || S.now.shuffle)) S.dealAt = Date.now(); // turning it on: the queue deals itself out
   if (S.ampShuf || S.now.noShuffle) return ampShuffle(!S.ampShuf);
   const v = !S.now.shuffle, was = S.now.shuffle;
   acted({ shuffle: v }); S.now.shuffle = v; updatePlayerUI();
@@ -1195,7 +1196,7 @@ function updatePlayerUI() {
   A.rep.textContent = n?.repeat === 2 ? 'REP1' : 'REP';
   A.dev.textContent = n?.device || 'stereo';
 
-  const dev = $('#deviceBtn');
+  const dev = $('#deviceBtn'), devR = !dev.classList.contains('hidden') && dev.offsetWidth ? dev.getBoundingClientRect() : null;
   const onEngine = (useEngine() && n?.device === S.engine?.name) || (useApp() && !!n && n.device === S.appDeviceName) || (useWeb() && n?.source === 'sdk');
   const canHere = useApp() || useWeb() ? true : useEngine() ? S.engine?.state === 'ready' : !!S.deviceId;
   if (n?.source === 'remote' && !onEngine) {
@@ -1204,6 +1205,11 @@ function updatePlayerUI() {
     dev.disabled = !canHere;
     dev.title = dev.textContent;
   } else dev.classList.add('hidden');
+  if (n) {
+    const remote = n.source === 'remote' && !onEngine;
+    if (S.remoteWas != null && remote !== S.remoteWas) remote ? handoff($('#playBtn').getBoundingClientRect(), dev) : handoff(devR, $('#playBtn'));
+    S.remoteWas = remote;
+  }
   const kb = $('#ampKbps', ampEl); if (kb) kb.textContent = onEngine && useEngine() ? String(S.engine.streamKbps || S.engine.bitrate) : (n?.source === 'sdk' ? '256' : '---');
   const aa = A.art; if (aa && (n?.album?.image || '') !== aa.getAttribute('src')) aa.setAttribute('src', n?.album?.image || '');
 
@@ -3040,7 +3046,12 @@ function togglePin(o) {
   if (!o) return;
   const pins = getPins(), k = pinKey(o);
   if (pins.some(p => pinKey(p) === k)) { savePins(pins.filter(p => pinKey(p) !== k)); toast(`Unpinned ${o.name}`); }
-  else { savePins([...pins, o]); toast(`Pinned ${o.name} — it's at the top of the sidebar (Ctrl+${Math.min(pins.length + 1, 9)})`); }
+  else {
+    const row = o.id ? $(`#playlists [data-id="${CSS.escape(o.id)}"]`) : null, from = row?.offsetParent ? row.getBoundingClientRect() : null, list = $('#playlists'), listTop = list?.getBoundingClientRect().top;
+    savePins([...pins, o]);
+    pinSlide(o.id ? $(`#pins [data-id="${CSS.escape(o.id)}"]`) : null, from, list, listTop);
+    toast(`Pinned ${o.name} — it's at the top of the sidebar (Ctrl+${Math.min(pins.length + 1, 9)})`);
+  }
   const b = $('[data-pin-toggle]');
   if (b && S.heroPin) { const on = isPinned(S.heroPin); b.classList.toggle('on', on); b.title = on ? 'Unpin' : 'Pin to sidebar'; b.querySelector('span').textContent = on ? 'Pinned' : 'Pin'; pinPop(b, on); }
 }
@@ -3155,7 +3166,7 @@ async function renderQueue() {
   try {
     const d = await api('/me/player/queue');
     if (D.tab !== 'queue') return;
-    const slide = reorder(body, '.q-row');
+    const slide = reorder(body, '.q-row', { deal: Date.now() - (S.dealAt || 0) < 5000 }); S.dealAt = 0;
     const nowT = d?.currently_playing, next = (d?.queue || []).filter(Boolean);
     body.innerHTML = nowT
       ? `<h4>Now playing</h4>${qRow(nowT, true)}<h4>Next up</h4>${next.length ? next.slice(0, 50).map(t => qRow(t)).join('') : '<p class="muted small-note">Nothing queued.</p>'}
@@ -4879,6 +4890,7 @@ function openInline() {
   S.ampMode = 'inline';
   $('#app').classList.add('hidden');
   $('#ampHost').classList.remove('hidden');
+  ampDock(ampEl);
 }
 function closeInline() {
   if (S.ampMode !== 'inline') return;
@@ -4927,6 +4939,7 @@ async function openPip() {
     await fitAmp(true);
     window.amplite.setMainVisible(false);
   }
+  ampDock(ampEl);
   startViz();
 }
 // A closed popup doesn't always fire pagehide, so double-check.
@@ -5315,7 +5328,7 @@ function bind() {
       prev, next, stop, shuffle: toggleShuffle, repeat: cycleRepeat, like: toggleLike,
       play: () => (S.now && !S.now.paused ? seek(0) : resume()),
       pause: () => (S.now?.paused ? resume() : pause()),
-      popout: ampPopToggle, close: ampClose, eq: toggleAmpEq, pl: () => setK('amp.plOpen', !CFG.amp.plOpen),
+      popout: ampPopToggle, close: ampClose, eq: toggleAmpEq, pl: () => { setK('amp.plOpen', !CFG.amp.plOpen); if (CFG.amp.plOpen) setTimeout(() => unfold(A.pl), 30); },
     })[b.dataset.amp]?.();
   });
   bindAmpPl();
@@ -5394,7 +5407,7 @@ function bindEq(root) {
 }
 function toggleAmpEq() {
   setK('amp.eqOpen', !CFG.amp.eqOpen);
-  if (CFG.amp.eqOpen) requestAnimationFrame(() => eqRise(A.eq));
+  if (CFG.amp.eqOpen) setTimeout(() => eqRise(A.eq), 20);
 }
 
 /* ---------------- UI prefs (sidebar, lite mode) ---------------- */
@@ -5429,6 +5442,8 @@ function applyUI() {
   autoTheme();
   if (IS_APP) window.amplite.setPrefs({ closeToTray: CFG.ui.closeToTray, startup: CFG.ui.startup, hwAccel: CFG.ui.hwAccel, taskbar: CFG.ui.taskbar, discord: CFG.ui.discord, discordAppId: CFG.ui.discordAppId });
   $('#app').classList.toggle('side-min', !!CFG.ui.sideMin);
+  if (S.liteWas === false && CFG.ui.lite) letGo();
+  S.liteWas = !!CFG.ui.lite;
   document.documentElement.classList.toggle('lite', !!CFG.ui.lite);
   for (const [c, k] of [['mo-3d', 'tilt'], ['mo-pages', 'pageMove']]) document.documentElement.classList.toggle(c, CFG.ui[k] !== false && !CFG.ui.lite);
   document.documentElement.classList.toggle('mo-wavy', !CFG.ui.lite); // the progress bar style; lite mode keeps the plain bar

@@ -1,6 +1,7 @@
 // Playlist cover maker: a 2×2 / 3×3 grid of the playlist's album art, one album, or your own
 // picture, with an optional title. Drawn on a canvas and uploaded to Spotify as a JPEG.
 // Loaded only when you open it.
+import { calm } from './motion.js';
 const SIZE = 640, MAX_B64 = 250000; // Spotify's limit is 256 KB of base64 JPEG
 
 let C = null; // { ctx, pl, tracks, onDone }
@@ -57,10 +58,30 @@ async function draw() {
   if (st.mode === 'upload') imgs = [await loadImg(st.upload)];
   else imgs = await Promise.all(st.picks.map(i => loadImg(st.albums[i]?.image)));
   if (seq !== st.drawSeq) return;
+  // Opening the maker, a new layout or Shuffle albums: the covers drop into the grid one by one, then the title stamps on.
+  const grid = st.mode === 'grid2' || st.mode === 'grid3', anim = st.anim && grid && !calm(cv); st.anim = false;
+  if (!anim) return paint(g, imgs, Infinity);
+  const n = st.mode === 'grid3' ? 3 : 2, end = n * n * 110 + 420 + 380, t0 = performance.now();
+  return new Promise(done => {
+    const step = now => { if (seq !== st.drawSeq || !cv.isConnected) return done(); const t = now - t0; paint(g, imgs, t); if (t < end) requestAnimationFrame(step); else done(); };
+    requestAnimationFrame(step);
+  });
+}
+const ease = p => p >= 1 ? 1 : 1 + 2.2 * Math.pow(p - 1, 3) + 1.2 * Math.pow(p - 1, 2); // a small overshoot
+function paint(g, imgs, t) {
   g.clearRect(0, 0, SIZE, SIZE);
+  let titleAt = 0;
   if (st.mode === 'grid2' || st.mode === 'grid3') {
     const n = st.mode === 'grid3' ? 3 : 2, c = SIZE / n;
-    imgs.forEach((im, i) => cover(g, im, (i % n) * c, Math.floor(i / n) * c, Math.ceil(c), Math.ceil(c)));
+    titleAt = n * n * 110 + 420;
+    g.fillStyle = '#1b1e26'; g.fillRect(0, 0, SIZE, SIZE);
+    imgs.forEach((im, i) => {
+      const p = Math.max(0, Math.min(1, (t - i * 110) / 420)); if (!p) return;
+      const e = ease(p), x = (i % n) * c, y = Math.floor(i / n) * c;
+      g.save(); g.globalAlpha = Math.min(1, p * 2.5);
+      g.translate(x + c / 2, y + c / 2 - (1 - e) * c * .7); g.rotate((1 - e) * -.18);
+      cover(g, im, -c / 2, -c / 2, Math.ceil(c), Math.ceil(c)); g.restore();
+    });
   } else cover(g, imgs[0], 0, 0, SIZE, SIZE);
   if (st.mode === 'upload' && !st.upload) {
     g.fillStyle = '#9aa0ad'; g.font = '600 26px Inter, "Segoe UI", system-ui, sans-serif'; g.textAlign = 'center';
@@ -71,7 +92,9 @@ async function draw() {
     g.save(); g.globalCompositeOperation = 'color'; g.globalAlpha = .55; g.fillStyle = accent; g.fillRect(0, 0, SIZE, SIZE); g.restore();
   }
   const name = (document.getElementById('cvText')?.value ?? C.pl.name).trim();
-  if (st.title && name) {
+  const tp = Math.max(0, Math.min(1, (t - titleAt) / 380));
+  if (st.title && name && tp) {
+    g.save(); g.globalAlpha = tp; const k = 1 + (1 - ease(tp)) * .5; g.translate(SIZE / 2, SIZE / 2); g.scale(k, k); g.translate(-SIZE / 2, -SIZE / 2);
     const center = st.titlePos === 'center';
     const grad = center ? null : g.createLinearGradient(0, SIZE * .45, 0, SIZE);
     if (grad) { grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(0,0,0,.78)'); g.fillStyle = grad; g.fillRect(0, SIZE * .45, SIZE, SIZE * .55); }
@@ -84,7 +107,7 @@ async function draw() {
     const lh = fs * 1.05, total = lh * lines.length;
     const y0 = center ? (SIZE - total) / 2 + fs * .85 : SIZE - 44 - total + fs * .85;
     lines.forEach((l, i) => g.fillText(l, center ? SIZE / 2 : 40, y0 + i * lh));
-    g.shadowBlur = 0;
+    g.shadowBlur = 0; g.restore();
   }
 }
 function jpeg() {
@@ -144,9 +167,9 @@ export function openCover(ctx, pl, tracks, onDone) {
   document.addEventListener('keydown', onKey, true);
   el.onclick = async e => {
     if (e.target === el || e.target.closest('[data-cv-close]')) return close();
-    const m = e.target.closest('[data-cv-mode]'); if (m) { st.mode = m.dataset.cvMode; fillPicks(); if (st.mode === 'upload' && !st.upload) el.querySelector('#cvFile').click(); return render(); }
+    const m = e.target.closest('[data-cv-mode]'); if (m) { st.anim = st.mode !== m.dataset.cvMode; st.mode = m.dataset.cvMode; fillPicks(); if (st.mode === 'upload' && !st.upload) el.querySelector('#cvFile').click(); return render(); }
     const p = e.target.closest('[data-cv-pos]'); if (p) { st.titlePos = p.dataset.cvPos; return render(); }
-    if (e.target.closest('#cvShuffle')) { fillPicks(true); return render(); }
+    if (e.target.closest('#cvShuffle')) { fillPicks(true); st.anim = true; return render(); }
     if (e.target.closest('#cvPick')) return el.querySelector('#cvFile').click();
     if (e.target.closest('#cvSaveImg')) {
       const r = await window.amplite.shareImage({ dataUrl: el.querySelector('#cvCanvas').toDataURL('image/png'), action: 'save', name: `${pl.name} cover` });
@@ -173,7 +196,7 @@ export function openCover(ctx, pl, tracks, onDone) {
     rd.onload = () => { st.upload = rd.result; st.mode = 'upload'; render(); };
     rd.readAsDataURL(f);
   };
-  render();
+  st.anim = true; render();
 }
 // Spotify takes a cover upload with "202 Accepted" and processes it later, and for some playlists
 // (ones made by Spotify's AI, for example) it accepts the picture and then keeps its own cover.

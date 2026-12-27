@@ -2,7 +2,8 @@
 // Each one belongs to something you just did, uses only transform/opacity/clip-path, and cleans up after itself.
 // None of them run in lite mode or when Windows is set to show fewer animations.
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-export const calm = () => still.matches || document.hidden || document.documentElement.classList.contains('lite');
+// `el`: an element in the Mini Amp's own window counts as on screen even when the main window is tucked away.
+export const calm = el => still.matches || (el?.ownerDocument || document).hidden || document.documentElement.classList.contains('lite');
 const OUT = 'cubic-bezier(.2,.8,.2,1)', POP = 'cubic-bezier(.3,1.7,.4,1)';
 
 // play-pause: the triangle splits into the two bars. "on" (here or on the button) means pause bars.
@@ -84,7 +85,7 @@ function growCover(view, f) {
 }
 
 // queue-shuffle: rows slide to their new places. Call before the change, then call the result after it.
-export function reorder(box, sel) {
+export function reorder(box, sel, { deal = false } = {}) {
   const was = new Map(), pics = new Map();
   box.querySelectorAll(sel).forEach(x => { if (was.has(x.dataset.uri)) return; was.set(x.dataset.uri, x.getBoundingClientRect().top); pics.set(x.dataset.uri, x.querySelector('img')); });
   return () => {
@@ -95,7 +96,14 @@ export function reorder(box, sel) {
     rows.forEach(([x, t], i) => {
       const w = was.get(x.dataset.uri), o = { duration: 420, delay: Math.min(i, 10) * 18, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'backwards' };
       if (w === undefined) x.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], o);
-      else if (Math.abs(w - t) > 1) x.animate([{ transform: `translateY(${Math.max(-600, Math.min(600, w - t))}px)` }, { transform: 'none' }], o);
+      else if (Math.abs(w - t) > 1) {
+        const dy = Math.max(-600, Math.min(600, w - t));
+        if (!deal) x.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], o);
+        else { // shuffle: the songs lift and swap places like cards being dealt
+          const sx = (i % 2 ? 1 : -1) * (14 + (i * 7) % 16), r = (i % 2 ? 1 : -1) * (3 + i % 4);
+          x.animate([{ transform: `translateY(${dy}px)` }, { transform: `translate(${sx}px,${dy * .45}px) rotate(${r}deg) scale(1.03)`, offset: .45 }, { transform: 'none' }], { ...o, duration: 600, delay: Math.min(i, 12) * 30 });
+        }
+      }
     });
   };
 }
@@ -440,8 +448,8 @@ export function shake(el) { if (!calm() && el) el.animate([{ transform: 'none' }
 const from0 = (x, kf) => { const o = getComputedStyle(x).opacity; return kf.map(k => ({ ...k, opacity: k.opacity === 1 ? o : k.opacity })); };
 // One after another: each element rises a little and fades in. `step` ms apart, the whole run kept under `max` ms.
 export function stagger(els, { dy = 14, step = 45, dur = 420, max = 1100, easing = OUT } = {}) {
-  if (calm()) return;
   const list = [...els].filter(x => x?.isConnected);
+  if (!list.length || calm(list[0])) return;
   const gap = list.length > 1 ? Math.min(step, max / (list.length - 1)) : 0;
   list.forEach((x, i) => x.animate(from0(x, [{ transform: `translateY(${dy}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }]), { duration: dur, delay: i * gap, easing, fill: 'backwards' }));
 }
@@ -551,4 +559,64 @@ export function reconnect(box) {
     ok() { b.classList.add('ok'); b.title = 'Playback dropped for a moment, so Amplite picked up where you left off.'; box.classList.remove('rc-wait'); setTimeout(out, 2200); },
     fail: out,
   };
+}
+
+// ---- 1.42: a second ten from the hub ----
+// Mini Amp opening: it pops open and the cover drops into its slot.
+export function ampDock(el) {
+  if (calm(el) || !el) return;
+  el.animate([{ transform: 'scale(.86) translateY(-8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.4,1)' });
+  el.querySelector('#ampArt')?.animate([{ transform: 'translate(-18px,-22px) rotate(-14deg) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 160, easing: 'cubic-bezier(.3,1.5,.4,1)', fill: 'backwards' });
+}
+// The playlist under the Mini Amp: the panel folds down, then its songs come in one after another.
+export function unfold(panel) {
+  if (!panel || calm(panel)) return;
+  panel.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 420, easing: OUT });
+  setTimeout(() => stagger(panel.querySelectorAll('#ampPlList > *'), { dy: -6, step: 30, max: 500, dur: 320 }), 90);
+}
+// Theme maker: the colors gather into one swatch at the Save button, then wash out across the app.
+export function themeMix(r) {
+  if (calm() || !r) return;
+  const x = r.left + r.width / 2, y = r.top + r.height / 2, R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const d = document.createElement('i'); d.className = 'theme-mix'; d.style.cssText = `left:${x - 24}px;top:${y - 24}px`;
+  document.body.appendChild(d);
+  d.animate([{ transform: 'scale(0) rotate(-90deg)', opacity: 1 }, { transform: 'scale(1.15) rotate(0deg)', opacity: 1, offset: .2 }, { transform: 'scale(1)', opacity: 1, offset: .32 }, { transform: `scale(${(R / 24).toFixed(1)})`, opacity: 0 }],
+    { duration: 1200, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = () => d.remove();
+}
+// Lite mode turning on: a few last sparks drift up from the switch. (Lite mode itself stops animations after this.)
+export function letGo() {
+  if (still.matches || document.hidden) return;
+  const p = lastPt && Date.now() - lastPt.t < 4000 ? lastPt : { x: innerWidth / 2, y: innerHeight / 2 };
+  for (let i = 0; i < 8; i++) {
+    const d = document.createElement('i'); d.className = 'let-go'; d.style.cssText = `left:${p.x - 4}px;top:${p.y - 4}px`;
+    document.body.appendChild(d);
+    const a = -Math.PI / 2 + (i - 3.5) * .32, dist = 50 + (i * 37) % 40;
+    d.animate([{ transform: 'none', opacity: .9 }, { transform: `translate(${Math.cos(a) * dist}px,${Math.sin(a) * dist - 30}px) scale(.3)`, opacity: 0 }],
+      { duration: 900 + (i % 3) * 150, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => d.remove();
+  }
+}
+// Pinning: the new pin slides up from where the playlist was in the sidebar, and the list below eases down.
+export function pinSlide(item, from, list, listFrom) {
+  if (calm()) return;
+  if (item && from) { const to = item.getBoundingClientRect(), dy = from.top - to.top; if (Math.abs(dy) > 2) item.animate([{ transform: `translateY(${dy}px)`, boxShadow: '0 8px 24px #0006' }, { transform: 'none', boxShadow: 'none' }], { duration: 560, easing: 'cubic-bezier(.5,0,.2,1)' }); }
+  if (list && listFrom != null) { const dy = listFrom - list.getBoundingClientRect().top; if (Math.abs(dy) > 2) list.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.5,0,.2,1)' }); }
+}
+// Stats: the flame by your streak lights and flickers a few times.
+export function flame(el) {
+  if (calm() || !el) return;
+  el.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.25,1.15)', offset: .5 }, { transform: 'none' }], { duration: 480, delay: 600, easing: 'ease-out', fill: 'backwards' })
+    .onfinish = () => el.isConnected && el.animate([{ transform: 'none' }, { transform: 'scale(.9,1.08) skewX(-4deg)' }, { transform: 'scale(1.04,.96) skewX(3deg)' }, { transform: 'none' }], { duration: 520, iterations: 3, easing: 'ease-in-out' });
+}
+// Music moving between this PC and another speaker: dots travel from one to the other, which then glows.
+export function handoff(a, toEl) {
+  if (calm() || !a || !a.width || !toEl?.offsetWidth) return;
+  const b = toEl.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2, dx = b.left + b.width / 2 - ax, dy = b.top + b.height / 2 - ay;
+  if (Math.hypot(dx, dy) < 30) return;
+  for (let i = 0; i < 3; i++) {
+    const d = document.createElement('i'); d.className = 'q-fly hand-dot'; d.style.cssText = `left:${ax - 5}px;top:${ay - 5}px`;
+    document.body.appendChild(d);
+    d.animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: `translate(${dx / 2}px,${dy / 2 - 26}px)`, opacity: 1, offset: .5 }, { transform: `translate(${dx}px,${dy}px) scale(.5)`, opacity: .8 }],
+      { duration: 560, delay: i * 110, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'backwards' }).onfinish = () => d.remove();
+  }
+  setTimeout(() => toEl.isConnected && toEl.animate([{ boxShadow: '0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent)' }, { boxShadow: '0 0 0 12px transparent' }], { duration: 650, easing: 'ease-out' }), 800);
 }

@@ -2,6 +2,13 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.42.0': [
+    ['Ten more animations from the animation hub. Turning on shuffle with the queue open deals the songs out like cards, and the Mini Amp pops open with its cover dropping into place'],
+    ['The playlist under the Mini Amp folds down with its songs coming in one at a time, and the playlist cover maker drops the album covers into the grid before the title stamps on'],
+    ['Saving a theme in the theme maker gathers its colors at the Save button and washes them across the app. Turning on Lite mode lets a few last sparks drift off the switch'],
+    ['Pinning a playlist slides it up the sidebar into the pinned spot. On Stats, a small flame flickers next to your listening streak'],
+    ['Friends slide in when you open the page, with moving bars next to anyone listening right now. When music moves between this PC and another speaker, dots travel from one to the other'],
+  ],
   '1.41.0': [
     ['Ten new animations from the animation hub. Starting an artist’s Radio sends rings out from their photo while it’s being made, and an artist page opens with the backdrop, photo, name and play button arriving in turn'],
     ['Add to queue: a dot flies from the song to the queue button, which shows +1. Repeat spins once when you turn it on, and the small 1 pops when it repeats just this song'],

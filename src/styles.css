@@ -1995,3 +1995,15 @@ html.bg-idle .fr-now.live small i, html.bg-idle .wr-mosaic.on, html.bg-idle .ske
 @keyframes rcOk { from { transform:scale(0); } }
 @media (prefers-reduced-motion: reduce) { .radio-rings, .rc-blip { display:none; } }
 html.lite .radio-rings, html.lite .rc-blip { display:none; }
+
+/* ---- 1.42: a second ten from the hub ---- */
+.theme-mix { position:fixed; z-index:9998; width:48px; height:48px; border-radius:50%; pointer-events:none; background:conic-gradient(from 0deg, var(--accent), color-mix(in srgb, var(--accent) 40%, var(--bg)), var(--text), var(--accent)); }
+.let-go { position:fixed; z-index:9999; width:8px; height:8px; border-radius:50%; background:var(--accent); box-shadow:0 0 10px var(--accent); pointer-events:none; }
+.q-fly.hand-dot { width:10px; height:10px; box-shadow:none; }
+.st-flame { display:inline-block; width:11px; height:15px; margin-left:6px; vertical-align:-2px; transform-origin:50% 100%; background:linear-gradient(#ffd36b, #ff6a2b); border-radius:50% 50% 45% 45% / 60% 60% 40% 40%; }
+.fr-bars { display:inline-flex; align-items:flex-end; gap:2px; height:10px; margin-left:6px; vertical-align:-1px; }
+.fr-bars b { width:2px; height:3px; border-radius:1px; background:var(--accent); animation:frBars .9s ease-in-out infinite alternate; }
+.fr-bars b:nth-child(2) { animation-delay:.25s; }
+.fr-bars b:nth-child(3) { animation-delay:.5s; }
+@keyframes frBars { to { height:10px; } }
+html.bg-idle .fr-bars b { animation-play-state:paused; }

@@ -1,4 +1,4 @@
-import { heatWave, podium, roll } from './motion.js';
+import { flame, heatWave, podium, roll } from './motion.js';
 // Theme colors come back from the browser as rgb(); this turns them into #rrggbb.
 const hexOf = v => { v = String(v || '').trim(); const m = /^rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/i.exec(v); return m ? '#' + m.slice(1, 4).map(n => (+n).toString(16).padStart(2, '0')).join('') : v; };
 // Amplite Stats — "Wrapped, but always": your listening from Amplite's own history (kept on this PC),
@@ -299,7 +299,7 @@ function heatHTML(cells, d) {
     <div class="st-heat">${cells.map(c => c.ms < 0 ? '<i class="fut"></i>' : `<i class="l${lvl(c.ms)}" data-tip="${esc(new Date(c.t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }))}: ${c.ms ? hm(c.ms) : 'no listening'}"></i>`).join('')}</div>
     <div class="st-legend-seq"><span>Less</span>${[0, 1, 2, 3, 4].map(l => `<i class="l${l}"></i>`).join('')}<span>More</span></div></div></div>
     <dl class="st-facts">
-      <div><dt>Current streak</dt><dd>${d.streak} day${d.streak === 1 ? '' : 's'}</dd></div>
+      <div><dt>Current streak</dt><dd>${d.streak} day${d.streak === 1 ? '' : 's'}${d.streak >= 2 ? '<i class="st-flame" aria-hidden="true"></i>' : ''}</dd></div>
       <div><dt>Longest streak</dt><dd>${d.best} day${d.best === 1 ? '' : 's'}</dd></div>
       <div><dt>Days with music</dt><dd>${on} of ${past.length}</dd></div>
       <div><dt>Biggest day</dt><dd>${on ? wdName + 's' : '—'}</dd></div>
@@ -492,7 +492,7 @@ async function render(skipLoad) {
     ${importBox}
     <p class="st-foot muted">Stats are kept only on this PC. <button class="link-btn" data-st-clear>Clear history</button></p>
   </div>`;
-  if (rolled !== range) { rolled = range; roll(el.querySelectorAll('.st-tile .st-v')); podium(el.querySelector('.st-pod')); heatWave(el.querySelector('.st-heat')); }
+  if (rolled !== range) { rolled = range; roll(el.querySelectorAll('.st-tile .st-v')); podium(el.querySelector('.st-pod')); heatWave(el.querySelector('.st-heat')); flame(el.querySelector('.st-flame')); }
   // Artist pictures + genres arrive after (cached after the first time).
   const topA = d.topArtists.slice(0, 8);
   pool(topA, 2, a => artistInfo(a.name, a.id, true)).then(() => {
