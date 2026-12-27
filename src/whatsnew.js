@@ -2,6 +2,9 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.40.1': [
+    ['The progress bar picker moved to the palette button’s Look panel: 15 tiles, each a small preview of the bar, and the one you pick is outlined. Click a tile and the player changes right away. It’s in Settings → Looks too'],
+  ],
   '1.40.0': [
     ['Pick your progress bar: 15 styles in Settings → General → Motion → Progress bar, like Pill, Bars, Blocks, Knob, Neon and Gradient. The bar changes as soon as you click one'],
     ['The on and off switches in Settings stretch while you press them'],
