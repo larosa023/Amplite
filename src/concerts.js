@@ -30,7 +30,7 @@ export function makeConcerts(X) {
     busy = (async () => {
       const list = await artists();
       if (!list.length) { const v = { ...d, at: Date.now(), shows: [], none: true }; put(v); return v; }
-      const r = await window.amplite.extras('concerts', { artists: list, lat: c.lat, lon: c.lon, radiusKm: c.radius || 80 }).catch(() => null);
+      const r = await window.amplite.extras('concerts', { artists: list, lat: c.lat, lon: c.lon, radiusKm: c.radius || 80, tmKey: c.tmKey || '' }).catch(() => null);
       if (!r?.ok) { const v = { ...d, error: r?.error || 'Couldn’t check for shows just now.' }; put(v); return v; }
       const now = new Date().toISOString().slice(0, 10);
       const shows = r.shows.filter(s => s.when.slice(0, 10) >= now);

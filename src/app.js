@@ -5768,7 +5768,9 @@ function settingsHTML() {
       + (IS_APP ? grp('Concerts near you', `<div class="set-row"><div class="lbl">Where you are<small>A town or postcode. Amplite checks once a day for shows by the artists you play most and lets you know when one is announced nearby. Show dates come from Bandsintown</small></div>
           <div class="ctl cc-loc"><input class="set-text" id="ccPlace" placeholder="Town, state" spellcheck="false" autocomplete="off" maxlength="80"><button class="btn ctl" id="ccSave">Save</button></div></div>
           <div class="set-row"><div class="lbl">How far</div><div class="seg ctl" id="ccRadius">${[[40, '25 mi'], [80, '50 mi'], [160, '100 mi'], [320, '200 mi']].map(([v, t]) => `<button data-r="${v}">${t}</button>`).join('')}</div></div>
-          <div class="set-row"><div class="lbl">Tell me about new shows<small>A note in Amplite and a Windows notification</small></div><label class="switch ctl"><input type="checkbox" id="ccAlerts" aria-label="Concert alerts"></label></div>`) : '')
+          <div class="set-row"><div class="lbl">Tell me about new shows<small>A note in Amplite and a Windows notification</small></div><label class="switch ctl"><input type="checkbox" id="ccAlerts" aria-label="Concert alerts"></label></div>
+          <div class="set-row"><div class="lbl">Ticketmaster key (optional)<small>Amplite uses Bandsintown’s listings. To use Ticketmaster’s instead, get a free key at <a href="https://developer-acct.ticketmaster.com/user/register" target="_blank" rel="noopener">developer.ticketmaster.com</a> and paste its Consumer Key here</small></div>
+            <div class="ctl"><input class="set-text" id="ccTmKey" placeholder="Consumer Key" spellcheck="false" autocomplete="off" maxlength="64"></div></div>`) : '')
       + grp('Discord', sw('ui.discord', 'Show what you’re listening to', 'Your Discord profile shows “Listening to …” with the song, artist and cover while music plays')
         + `<div class="set-row"><div class="lbl">Discord application ID<small>Discord needs an app to show the status under. Create one named <b>Amplite</b> at <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers/applications</a> → <b>New Application</b>, then copy its <b>Application ID</b> here.</small></div>
           <div class="ctl"><input class="set-text" id="discordId" placeholder="Application ID" spellcheck="false" autocomplete="off" maxlength="22"></div></div>
@@ -5815,6 +5817,7 @@ function syncControls() {
   if ($('#ccPlace') && document.activeElement !== $('#ccPlace')) $('#ccPlace').value = cc.place || '';
   $$('#ccRadius button').forEach(b => b.classList.toggle('on', +b.dataset.r === (cc.radius || 80)));
   if ($('#ccAlerts')) $('#ccAlerts').checked = cc.alerts !== false;
+  if ($('#ccTmKey') && document.activeElement !== $('#ccTmKey')) $('#ccTmKey').value = cc.tmKey || '';
 }
 // The languages lyrics can be translated into, named in your own language.
 const TRANS_LANGS = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'sv', 'pl', 'tr', 'ru', 'uk', 'ar', 'hi', 'ja', 'ko', 'zh', 'id', 'vi', 'th', 'el', 'he', 'cs', 'ro', 'hu', 'fi', 'da', 'no'];
@@ -5978,6 +5981,7 @@ function bindSettings(root) {
     if (e.target.id === 'transTo') { setK('ui.transTo', e.target.value); return; }
     if (e.target.id === 'outSel') { setK('audio.device', e.target.value); toast(e.target.value ? `Playing on ${e.target.value}` : 'Playing on Windows’ default output'); return; }
     if (e.target.id === 'ccAlerts') { setK('ui.concerts', { radius: 80, ...(CFG.ui.concerts || {}), alerts: e.target.checked }); return; }
+    if (e.target.id === 'ccTmKey') { setK('ui.concerts', { radius: 80, alerts: true, ...(CFG.ui.concerts || {}), tmKey: e.target.value.trim() }); CONCERTS?.reset(); toast(e.target.value.trim() ? 'Concerts will come from Ticketmaster' : 'Concerts will come from Bandsintown'); return; }
     if (!e.target.closest('#taOn, #taRow')) return;
     const cur = { day: 'snow', night: 'midnight', dayAt: '07:00', nightAt: '19:00', ...(CFG.ui.themeAuto || {}) };
     const v = { ...cur, on: $('#taOn').checked, day: $('#taDay').value || cur.day, night: $('#taNight').value || cur.night, dayAt: $('#taDayAt').value || cur.dayAt, nightAt: $('#taNightAt').value || cur.nightAt };

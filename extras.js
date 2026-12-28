@@ -82,6 +82,13 @@ async function youtube(list) {
       const s = cleanYt(runs(v.title), runs(v.shortBylineText));
       if (s.title && !/^\[(private|deleted) video\]$/i.test(s.title)) songs.push(s);
     }
+    // Newer pages describe each video as a "lockup".
+    for (const v of findAll(d, 'lockupViewModel')) {
+      const md = v?.metadata?.lockupMetadataViewModel; if (!md || (v.contentType && !/VIDEO/.test(v.contentType))) continue;
+      const ch = md.metadata?.contentMetadataViewModel?.metadataRows?.[0]?.metadataParts?.[0]?.text?.content || '';
+      const s = cleanYt(md.title?.content, ch);
+      if (s.title && !/^\[(private|deleted) video\]$/i.test(s.title)) songs.push(s);
+    }
     return findAll(d, 'continuationCommand')[0]?.token || findAll(d, 'nextContinuationData')[0]?.continuation || '';
   };
   let token = take(data);
@@ -158,8 +165,21 @@ async function geocode({ q = '' } = {}) {
   return best;
 }
 const km = (a, b, c, d) => { const R = 6371, r = x => x * Math.PI / 180, x = r(c - a), y = r(d - b); const h = Math.sin(x / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
-async function concerts({ artists = [], lat, lon, radiusKm = 80 } = {}) {
+// With a Ticketmaster key (free, Settings → Connections), Ticketmaster's listings are used instead.
+async function ticketmaster(a, { lat, lon, radiusKm, key }) {
+  const q = new URLSearchParams({ apikey: key, keyword: a.name, latlong: `${lat},${lon}`, radius: String(Math.round(radiusKm)), unit: 'km', classificationName: 'music', size: '20', sort: 'date,asc' });
+  const j = await get('https://app.ticketmaster.com/discovery/v2/events.json?' + q);
+  const want = a.name.toLowerCase();
+  return (j?._embedded?.events || []).filter(e => (e._embedded?.attractions || []).some(x => String(x.name || '').toLowerCase() === want)).map(e => {
+    const v = e._embedded?.venues?.[0] || {}, la = +v.location?.latitude, lo = +v.location?.longitude;
+    return { id: 'tm:' + e.id, artist: a.name, artistId: a.id, when: e.dates?.start?.dateTime || (e.dates?.start?.localDate ? e.dates.start.localDate + 'T' + (e.dates.start.localTime || '20:00:00') : ''),
+      venue: String(v.name || ''), city: [v.city?.name, v.state?.stateCode || v.country?.countryCode].filter(Boolean).join(', '), km: Number.isFinite(la) ? Math.round(km(lat, lon, la, lo)) : Math.round(+e.distance || 0),
+      url: /^https:\/\//.test(e.url || '') ? e.url : '', lineup: (e._embedded?.attractions || []).slice(0, 6).map(x => String(x.name || '')), onSale: e.dates?.status?.code === 'onsale' };
+  });
+}
+async function concerts({ artists = [], lat, lon, radiusKm = 80, tmKey = '' } = {}) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error('Set your location first.');
+  tmKey = /^[A-Za-z0-9]{16,64}$/.test(tmKey || '') ? tmKey : '';
   const shows = [], failed = [];
   const list = artists.slice(0, 60).map(a => ({ name: String(a.name || '').slice(0, 120), id: String(a.id || '') })).filter(a => a.name);
   let i = 0;
@@ -167,6 +187,7 @@ async function concerts({ artists = [], lat, lon, radiusKm = 80 } = {}) {
     while (i < list.length) {
       const a = list[i++];
       try {
+        if (tmKey) { shows.push(...(await ticketmaster(a, { lat, lon, radiusKm, key: tmKey })).filter(s => s.km <= radiusKm)); continue; }
         const evs = await get(`https://rest.bandsintown.com/artists/${encodeURIComponent(a.name.replace(/\//g, ' '))}/events?app_id=amplite&date=upcoming`);
         for (const e of Array.isArray(evs) ? evs : []) {
           const v = e.venue || {}, la = +v.latitude, lo = +v.longitude;
@@ -179,7 +200,8 @@ async function concerts({ artists = [], lat, lon, radiusKm = 80 } = {}) {
       } catch (err) { if (err.status !== 404) failed.push(a.name); }
     }
   };
-  await Promise.all([work(), work(), work()]);
+  await Promise.all(tmKey ? [work(), work()] : [work(), work(), work()]);
+  if (list.length && failed.length === list.length) throw new Error(tmKey ? 'Ticketmaster didn’t answer. Check the key in Settings → Connections.' : 'Bandsintown didn’t answer just now. Amplite tries again tomorrow, or you can add a free Ticketmaster key in Settings → Connections.');
   shows.sort((a, b) => a.when.localeCompare(b.when));
   return { ok: true, shows, failed: failed.length, checked: list.length };
 }
