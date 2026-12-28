@@ -1,5 +1,5 @@
 import { glassDrop } from './glassdrop.js';
-import { ampDock, BARS, calm, binDrop, dropIn, flapFlip, keyLight, seekBubble, skinFlicker, vizSwitch, volRing, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
+import { bellRing, followFill, heartFly, menuGrow, rowShine, shuffleCross, skipSlide, tileFlip, ampDock, BARS, calm, binDrop, dropIn, flapFlip, keyLight, seekBubble, skinFlicker, vizSwitch, volRing, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -92,7 +92,7 @@ function setK(k, v) {
 const ICONS = {
   play: ['M8 5.5v13l11-6.5z'], pause: ['M6.5 5h4v14h-4zM13.5 5h4v14h-4z'],
   next: ['M5 6l9 6-9 6zM16 6h2.5v12H16z'], prev: ['M19 6l-9 6 9 6zM5.5 6H8v12H5.5z'], stop: ['M6 6h12v12H6z'],
-  shuffle: '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
+  shuffle: '<g class="sa"><path d="M16 3h5v5M4 20 21 3"/></g><g class="sb"><path d="M21 16v5h-5M15 15l6 6M4 4l5 5"/></g>',
   radio: '<circle cx="12" cy="12" r="2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
   repeat: '<path d="m17 1 4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
   home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -923,12 +923,14 @@ function noteSkip() {
   if (at < Math.min(30000, (n.duration || 60000) * 0.5)) window.amplite.history('skip', { uri: n.uri, title: n.name, artist: n.artists?.map(a => a.name).join(', '), at, ctx: n.context || '' }).catch(() => {});
 }
 async function next() {
+  skipSlide($$('#nextBtn, [data-lk="next"]'), 1);
   if (S.now?.source === 'saved') { await playSaved(); await sleep(900); } else noteSkip();
   S.userSkipAt = Date.now(); heading(1);
   if (isLocal()) return S.player.nextTrack();
   acted(); try { await api('/me/player/next', { method: 'POST' }); pollBurst(); } catch (e) { fail(e); }
 }
 async function prev() {
+  skipSlide($$('#prevBtn, [data-lk="prev"]'), -1);
   if (S.now?.source === 'saved') return seek(0).then(playSaved);
   S.userSkipAt = Date.now(); heading(-1);
   if (isLocal()) return S.player.previousTrack();
@@ -949,6 +951,7 @@ async function stop() { if (S.now?.source === 'saved' && S.now.paused) return; a
 // it shuffles what's coming up and replays it in the new order, and repeats a song by starting it again.
 async function toggleShuffle() {
   if (!S.now) return;
+  shuffleCross($$('#shufBtn, [data-lk="shuffle"]'), !(S.ampShuf || S.now.shuffle));
   if (!(S.ampShuf || S.now.shuffle)) S.dealAt = Date.now(); // turning it on: the queue deals itself out
   if (S.ampShuf || S.now.noShuffle) return ampShuffle(!S.ampShuf);
   const v = !S.now.shuffle, was = S.now.shuffle;
@@ -1137,6 +1140,7 @@ async function toggleLike() {
   const was = S.liked, method = was ? 'DELETE' : 'PUT';
   S.liked = !was; renderLike();
   if (!was) $$('#likeBtn, #fsLike, .lk-like').forEach(heart);
+  if (!was && !FS.open) heartFly($$('#likeBtn, .lk-like').find(b => b.offsetWidth), $('.nav-item[data-view="liked"]'));
   try {
     try { await api('/me/library', { method, query: { uris: uri } }); }
     catch (e) { if (e.status !== 404 && e.status !== 405) throw e; await api('/me/tracks', { method, query: { ids: uri.split(':')[2] } }); }
@@ -1451,6 +1455,7 @@ async function navigate(name, arg = '', push = true) {
   trimIfBig();
   if (alive()) {
     markPlaying();
+    if (!restore && /^(playlist|album|liked)$/.test(name)) setTimeout(() => { if (alive()) rowShine(el.querySelector('.trow.playing')); }, 120); // long lists draw in chunks
     if (restore) { let n = 0; const go = () => { if (!alive()) return; el.scrollTop = restore; if (el.scrollTop < restore - 2 && ++n < 30) requestAnimationFrame(go); }; go(); } // long lists draw in chunks
     else if (!typing) pageIn(el, move);
   }
@@ -2365,7 +2370,7 @@ const sinceStr = t => { const m = Math.round((Date.now() - t) / 60000); return m
 function nrUnseen(r = nrGet()) { const seen = new Set(r.seen), cut = Date.now() - 14 * 864e5; return r.items.filter(x => !seen.has(x.id) && relTime(x.date) >= cut).length; }
 function nrBadge() {
   const b = $('#nrBadge'); if (!b) return;
-  const n = nrUnseen(), up = n > (+b.dataset.n || 0); b.dataset.n = n; b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n; if (up && n) bump(b);
+  const n = nrUnseen(), up = n > (+b.dataset.n || 0); b.dataset.n = n; b.textContent = n > 99 ? '99+' : String(n); b.hidden = !n; if (up && n) { bump(b); bellRing(b.closest('.nav-item')?.querySelector('svg')); }
 }
 async function nrArtists(fresh = false) {
   const out = new Map();
@@ -2533,7 +2538,7 @@ async function setFollow(ar, on, btn) {
   try {
     try { await api('/me/library', { method, query: { uris: ar.uri } }); }
     catch (e) { if (e.status === 401 || (e.status === 403 && !(store.get('token')?.scope || '').includes('user-follow'))) throw e; await api('/me/following', { method, query: { type: 'artist', ids: ar.id } }); }
-    btn.classList.toggle('on', on); btn.textContent = on ? 'Following' : 'Follow';
+    btn.classList.toggle('on', on); btn.textContent = on ? 'Following' : 'Follow'; if (on) followFill(btn);
     purgeCache(/\/me\/following|\/me\/library/);
     toast(on ? `Following ${ar.name}` : `Unfollowed ${ar.name}`);
   } catch (e) { if (!needsScope(e, 'user-follow-modify', 'follow artists')) toast(`Couldn’t ${on ? 'follow' : 'unfollow'}: ${e.message}`); }
@@ -4454,6 +4459,8 @@ function showCtx(e, items, anchor = null) {
     m.style.left = Math.max(8, Math.min(e.clientX, innerWidth - r.width - 8)) + 'px';
     m.style.top = Math.max(8, Math.min(e.clientY, innerHeight - r.height - 8)) + 'px';
   }
+  const a = anchor?.getBoundingClientRect();
+  menuGrow(m, a ? (a.left + a.right) / 2 : e?.clientX, a ? a.bottom : e?.clientY);
 }
 const ctxOpenFor = el => !$('#ctxMenu').classList.contains('hidden') && $('#ctxMenu')._anchor === el;
 function bindCtx() {
@@ -4646,7 +4653,7 @@ function lookClick(e) {
   const bp = e.target.closest('[data-bar-pick]');
   if (bp) { setK('ui.barStyle', bp.dataset.barPick); $$('.bar-pick').forEach(x => x.classList.toggle('active', x.dataset.barPick === bp.dataset.barPick)); return true; }
   const p = e.target.closest('[data-look-pal]'); if (p) { if (!p.classList.contains('active')) wipe(e, () => applyLook(S.lookId, +p.dataset.lookPal)); return true; }
-  const b = e.target.closest('.look-opt[data-look]'); if (b) { if (!b.classList.contains('active')) wipe(e, () => applyLook(b.dataset.look)); return true; }
+  const b = e.target.closest('.look-opt[data-look]'); if (b) { if (!b.classList.contains('active')) tileFlip(b, () => wipe(e, () => applyLook(b.dataset.look))); return true; }
   return false;
 }
 // Now-playing info for the look's Home section (and the album art the looks glow with).

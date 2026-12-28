@@ -2,6 +2,12 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.45.0': [
+    ['A fifth set of animations from the animation hub. Right-click and ⋯ menus now grow out of the spot you clicked, with their items settling in one after another'],
+    ['Liking the song that’s playing sends a small heart up to Liked Songs in the sidebar. Next and previous slide their arrows the way you’re going, and turning shuffle on swings its arrows across each other'],
+    ['Following an artist fills the button with your accent color and draws a check. The New releases bell rings when new songs arrive'],
+    ['Opening the playlist or album that’s playing runs a soft shine across the song that’s on, and picking a look flips its tile over to a check first'],
+  ],
   '1.44.4': [
     ['Uses less graphics memory with every look: Amplite now draws its pages on the processor and lets the graphics card put them together, so the graphics part of Amplite no longer keeps its own drawing caches. Blur, glass and animations still run on the graphics card, and everything looks the same'],
   ],

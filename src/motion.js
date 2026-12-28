@@ -738,3 +738,91 @@ export function keyLight(kbd) {
   if (!calm()) kbd.animate([{ transform: 'none' }, { transform: 'translateY(2px) scale(.94)', offset: .3 }, { transform: 'none' }], { duration: 300, easing: 'ease-out' });
   setTimeout(() => { row?.classList.remove('key-lit'); kbd.classList.remove('key-lit'); }, 900);
 }
+
+/* ---- fifth batch ---- */
+// Right-click and ⋯ menus grow out of the spot you clicked, and their items settle in one after another.
+export function menuGrow(m, x, y) {
+  if (!m || calm(m)) return; const r = m.getBoundingClientRect(); if (!r.width) return;
+  const ox = Math.max(0, Math.min(r.width, (x ?? r.left) - r.left)), oy = Math.max(0, Math.min(r.height, (y ?? r.top) - r.top));
+  m.style.transformOrigin = `${ox}px ${oy}px`;
+  m.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 230, easing: 'cubic-bezier(.2,1.25,.4,1)' });
+  [...m.children].slice(0, 14).forEach((it, i) => it.animate([{ transform: 'translateY(-5px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, delay: 40 + i * 16, easing: 'ease-out', fill: 'backwards' }));
+}
+// Liking the song that's playing: a small heart flies up to Liked Songs in the sidebar, which hops when it lands.
+const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+export function heartFly(from, to) {
+  if (calm() || !from?.offsetWidth || !to?.offsetWidth) return;
+  const a = from.getBoundingClientRect(), b = (to.querySelector('svg') || to).getBoundingClientRect();
+  if (b.bottom < 0 || b.top > innerHeight) return;
+  const x0 = a.left + a.width / 2 - 8, y0 = a.top + a.height / 2 - 8, dx = b.left + b.width / 2 - 8 - x0, dy = b.top + b.height / 2 - 8 - y0;
+  const h = document.createElement('i'); h.className = 'mo-fly'; h.innerHTML = HEART; h.style.left = x0 + 'px'; h.style.top = y0 + 'px'; document.body.append(h);
+  const lift = Math.min(dy, 0) * .45 - 50;
+  h.animate([
+    { transform: 'scale(.5)', opacity: 0 },
+    { transform: `translate(${dx * .05}px,-34px) scale(1.25)`, opacity: 1, offset: .18 },
+    { transform: `translate(${dx * .45}px,${lift}px) scale(1)`, offset: .55 },
+    { transform: `translate(${dx}px,${dy}px) scale(.6)`, opacity: 1, offset: .94 },
+    { transform: `translate(${dx}px,${dy}px) scale(.45)`, opacity: 0 },
+  ], { duration: 900, delay: 280, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'both' }).onfinish = () => {
+    h.remove();
+    to.animate([{ transform: 'none' }, { transform: 'translateY(-3px) scale(1.04)', offset: .35 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+    to.querySelector('svg')?.animate([{ color: 'var(--accent)', fill: 'var(--accent)' }, { color: 'var(--accent)', fill: 'var(--accent)', offset: .6 }, {}], { duration: 900, easing: 'ease-out' });
+  };
+}
+// Next and previous: the arrow slides out the way you're going and comes back in from the other side.
+export function skipSlide(btns, d) {
+  if (calm()) return;
+  for (const b of btns) {
+    const ic = b?.offsetWidth && b.querySelector('svg'); if (!ic) continue;
+    ic.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${9 * d}px)`, opacity: 0, offset: .42 }, { transform: `translateX(${-9 * d}px)`, opacity: 0, offset: .43 }, { transform: 'none', opacity: 1 }], { duration: 360, easing: 'cubic-bezier(.5,0,.3,1)' });
+  }
+}
+// Shuffle: turning it on swings the two arrows across each other; turning it off straightens them for a moment.
+export function shuffleCross(btns, on) {
+  if (calm()) return;
+  const A = 'translateY(-4px) rotate(45deg)', B = 'translateY(4px) rotate(-45deg)';
+  for (const b of btns) {
+    const sa = b?.offsetWidth && b.querySelector('.sa'), sb = b?.querySelector('.sb'); if (!sa || !sb) continue;
+    const o = on ? { duration: 460, easing: POP } : { duration: 620, easing: 'ease-in-out' };
+    sa.animate(on ? [{ transform: A }, { transform: 'none' }] : [{ transform: 'none' }, { transform: A, offset: .45 }, { transform: A, offset: .6 }, { transform: 'none' }], o);
+    sb.animate(on ? [{ transform: B }, { transform: 'none' }] : [{ transform: 'none' }, { transform: B, offset: .45 }, { transform: B, offset: .6 }, { transform: 'none' }], o);
+  }
+}
+// Following an artist: the button fills with your accent color from the left and a check draws itself.
+export function followFill(btn) {
+  if (!btn?.offsetWidth || calm(btn)) return;
+  btn.querySelector('.mo-follow')?.remove();
+  const f = document.createElement('span'); f.className = 'mo-follow'; f.setAttribute('aria-hidden', 'true');
+  f.innerHTML = '<svg viewBox="0 0 24 24"><path pathLength="1" d="M5 12l5 5 9-10"/></svg><span>Following</span>'; btn.append(f);
+  f.animate([{ clipPath: 'inset(0 100% 0 0 round 999px)' }, { clipPath: 'inset(0 0 0 0 round 999px)' }], { duration: 360, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'both' });
+  f.querySelector('path').animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 300, delay: 260, easing: 'ease-out', fill: 'both' });
+  f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, delay: 1150, fill: 'forwards' }).onfinish = () => f.remove();
+}
+// New releases: the bell rings a few times as its number pops in.
+export function bellRing(ic) {
+  if (!ic?.isConnected || calm(ic)) return;
+  ic.style.transformOrigin = '50% 12%';
+  ic.animate([0, 16, -14, 10, -7, 4, -2, 0].map(d => ({ transform: `rotate(${d}deg)` })), { duration: 900, easing: 'ease-in-out' });
+}
+// Opening the list that's playing: a soft shine runs once across the song that's on.
+export function rowShine(row) {
+  if (!row?.offsetWidth || calm(row)) return;
+  const r = row.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
+  const s = document.createElement('span'); s.className = 'mo-shine'; s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<i></i>'; row.append(s);
+  s.firstChild.animate([{ transform: 'translateX(-100%)' }, { transform: `translateX(${Math.round(r.width * 1.05)}px)` }], { duration: 950, delay: 220, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'both' }).onfinish = () => s.remove();
+}
+// Picking a look: its tile flips over to a check, then the app changes to the new look.
+export function tileFlip(tile, then) {
+  if (!tile?.offsetWidth || calm(tile)) return then();
+  const c = document.createElement('span'); c.className = 'mo-tile-ok'; c.setAttribute('aria-hidden', 'true');
+  c.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
+  // Timers, not animation events, move it along, so the look always changes even if a frame is late.
+  let done = false; const go = () => { if (done) return; done = true; then(); setTimeout(() => c.remove(), 700); };
+  tile.animate([{ transform: 'perspective(500px) rotateY(0)' }, { transform: 'perspective(500px) rotateY(90deg)' }], { duration: 150, easing: 'ease-in', fill: 'forwards' });
+  setTimeout(() => {
+    tile.getAnimations().forEach(x => x.cancel()); tile.append(c);
+    tile.animate([{ transform: 'perspective(500px) rotateY(-90deg)' }, { transform: 'perspective(500px) rotateY(8deg)', offset: .7 }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+    setTimeout(go, 380);
+  }, 150);
+  setTimeout(go, 1000);
+}

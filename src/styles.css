@@ -2047,3 +2047,18 @@ html.bg-idle .fr-bars b { animation-play-state:paused; }
 .set-row.key-lit .lbl { color:var(--accent); transition:color .15s; }
 kbd.key-lit { background:var(--accent) !important; color:var(--on-accent) !important; border-color:var(--accent) !important; }
 .about-mem { display:block; margin-top:3px; font-size:12px; }
+
+/* ---- fifth batch (motion.js) ---- */
+.mo-fly { position:fixed; z-index:400; width:16px; height:16px; pointer-events:none; color:var(--accent); }
+.mo-fly svg { width:16px; height:16px; fill:currentColor; display:block; }
+#shufBtn .sa, #shufBtn .sb, [data-lk="shuffle"] .sa, [data-lk="shuffle"] .sb { transform-origin:12px 12px; }
+.follow-btn { position:relative; overflow:hidden; }
+.mo-follow { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:6px; background:var(--accent); color:var(--on-accent, #fff); border-radius:inherit; font-weight:700; pointer-events:none; }
+.mo-follow svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+.mo-follow path { stroke-dasharray:1; stroke-dashoffset:1; }
+.trow { position:relative; }
+.trow .mo-shine { position:absolute; inset:0; overflow:hidden; pointer-events:none; border-radius:inherit; }
+.trow .mo-shine i { position:absolute; top:0; bottom:0; left:0; width:38%; background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 28%, transparent), transparent); }
+.look-opt { position:relative; }
+.mo-tile-ok { position:absolute; inset:0; display:grid; place-items:center; border-radius:inherit; background:color-mix(in srgb, var(--accent) 88%, transparent); color:var(--on-accent, #fff); pointer-events:none; }
+.mo-tile-ok svg { width:34px; height:34px; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
