@@ -1,4 +1,5 @@
-import { stagger, pop, dropIn, binDrop } from './motion.js';
+import { stagger, pop, dropIn, binDrop, calm } from './motion.js';
+const rise = el => { if (!calm() && el) el.animate([{ transform: 'translateY(16px) scale(.98)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
 // Smart playlists: rules like "shoegaze I haven't played in a month" or "4 stars and up, 120 to 140
 // BPM". Each one is a real playlist in your Spotify that Amplite refills by itself once a day, and
 // whenever you open it. Built from the songs you've played in Amplite, your Liked Songs, or both.
@@ -108,6 +109,7 @@ export async function build(def, say = () => {}) {
 const describe = def => {
   const r = (def.rules || []).map(x => {
     const F = FIELDS[x.f]; if (!F) return '';
+    if (x.f === 'liked') return x.op === 'no' ? 'not in your Liked Songs' : 'in your Liked Songs';
     const op = F.ops.find(o => o[0] === x.op)?.[1] || '';
     const val = F.kind === 'range' ? `${x.v[0]} and ${x.v[1]}${F.unit ? ' ' + F.unit : ''}` : F.kind === 'stars' ? (x.op === 'none' ? '' : `${x.v} stars`) : F.kind === 'none' ? '' : `${x.v}${F.unit ? ' ' + F.unit : ''}`;
     return `${F.name.toLowerCase()} ${op} ${val}`.trim();
@@ -267,7 +269,7 @@ export function openSmart(ctx, editId = null) {
     m.addEventListener('keydown', e => { if (e.key === 'Escape') { prevRun++; m.classList.add('hidden'); } });
   }
   m.classList.remove('hidden');
-  dropIn(m.querySelector('.modal-card'));
+  rise(m.querySelector('.modal-card'));
   const d = editId && defs().find(x => x.id === editId);
   d ? m._edit(d) : m._list();
 }

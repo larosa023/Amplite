@@ -1,4 +1,5 @@
-import { stagger, dropIn, pop } from './motion.js';
+import { stagger, dropIn, pop, calm } from './motion.js';
+const rise = el => { if (!calm() && el) el.animate([{ transform: 'translateY(16px) scale(.98)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
 // Import a playlist from YouTube (or YouTube Music) or Apple Music, or from a pasted list of songs.
 // Each song is looked up on Spotify; the ones it can't be sure of are marked so you can check them,
 // and the ones it can't find are listed. Then it becomes a playlist in your Spotify.
@@ -150,7 +151,7 @@ export function openImport(ctx) {
   }
   m.classList.remove('hidden');
   m.querySelector('#imStep1').hidden = false; m.querySelector('#imStep2').hidden = true;
-  dropIn?.(m.querySelector('.modal-card'));
+  rise(m.querySelector('.modal-card'));
   setTimeout(() => m.querySelector('#imUrl')?.focus(), 50);
 }
 export const _test = { parseText, alike, score };

@@ -2267,3 +2267,5 @@ html.private .priv-pill::before { content:''; width:7px; height:7px; border-radi
 #infoRate .stars:hover .star-b .ic { fill:var(--accent); }
 #infoRate .stars .star-b:hover ~ .star-b { color:var(--muted); }
 #infoRate .stars .star-b:hover ~ .star-b .ic { fill:none; }
+.sp-idea { align-content:start; }
+.sp-idea .ic { grid-row:1 / span 2; align-self:start; margin-top:1px; }

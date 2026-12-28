@@ -161,6 +161,7 @@ export function makeTogether(X) {
       m.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'ltIn') join(e.target.value); if (e.key === 'Escape') close(); });
     }
     m.classList.remove('hidden');
+    m.querySelector('.modal-card')?.animate([{ transform: 'translateY(16px) scale(.98)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
     render();
     setTimeout(() => m.querySelector('#ltIn')?.focus(), 50);
   }
