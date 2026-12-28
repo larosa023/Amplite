@@ -129,6 +129,7 @@ export function paintRateBtn() {
   b.classList.toggle('on', !!r); b.hidden = !n?.uri || !/^spotify:track:/.test(n.uri);
   b.querySelector('b').textContent = r || '';
   b.title = r ? `Rated ${r} star${r > 1 ? 's' : ''} (Alt+1 to 5)` : 'Rate this song (Alt+1 to 5)';
+  paintOutBtn(); // the output button shows only while Amplite's own engine plays
 }
 
 /* ---------------- private listening ---------------- */
