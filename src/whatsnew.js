@@ -2,6 +2,22 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.46.0': [
+    ['Crossfade: in Settings → Audio, songs can fade into each other for up to 12 seconds. Songs from the same album still play straight through, and with it off they run together with no gap, as before'],
+    ['Pick your speakers or headphones from the new headphones button next to the volume. The music moves over right away, without stopping'],
+    ['Songs you queue now come back after a restart, and the queue has a Save as playlist button'],
+    ['Block songs or artists from their right-click menu. They’re left out of shuffle, radio, mixes and the playlist maker, and skipped if anything else plays one. Settings → General lists them'],
+    ['Rate songs with one to five stars: the star in the player bar, the right-click menu, or Alt+1 to 5. Top rated on the Playlists page lists them, and playlists can sort by your rating', 'rated'],
+    ['Lyrics translation: the globe button in the lyrics panel puts your language under each line'],
+    ['Tempo and key: About this song shows each song’s BPM and key, and playlists can sort by tempo or key'],
+    ['Smart playlists that fill themselves from rules, like songs you loved but haven’t played in a month. They refresh every day', 'playlists'],
+    ['Import a playlist from YouTube, YouTube Music or Apple Music, or paste a list of songs', 'playlists'],
+    ['History: every song you’ve played, by day, with search', 'history'],
+    ['Concerts near you: set your town in Settings → Connections and Amplite tells you when artists you play a lot announce a show nearby', 'concerts'],
+    ['Release Radar: every Friday, a playlist in your Spotify with the newest songs from your artists'],
+    ['Listen together: start a session from the account menu, share the code, and a friend with Amplite hears the same song at the same moment'],
+    ['Private listening in the account menu keeps what you play out of your history, Last.fm and Discord until you turn it off'],
+  ],
   '1.45.0': [
     ['A fifth set of animations from the animation hub. Right-click and ⋯ menus now grow out of the spot you clicked, with their items settling in one after another'],
     ['Liking the song that’s playing sends a small heart up to Liked Songs in the sidebar. Next and previous slide their arrows the way you’re going, and turning shuffle on swings its arrows across each other'],

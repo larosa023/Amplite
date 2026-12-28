@@ -55,12 +55,18 @@ if (process.platform === 'win32') app.setAppUserModelId('com.larosa023.amplite')
 // Only one Amplite at a time: a second launch just focuses the first one and exits right away.
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.exit(0);
-app.on('second-instance', () => {
+// amplite://listen/CODE links (Listen together) open Amplite and join that session.
+if (process.platform === 'win32' && app.isPackaged) { try { app.setAsDefaultProtocolClient('amplite'); } catch {} }
+const linkFrom = argv => (argv || []).map(String).find(a => /^amplite:\/\/listen\/[A-Za-z0-9-]{6,20}\/?$/i.test(a)) || null;
+let startLink = linkFrom(process.argv);
+app.on('second-instance', (_e, argv) => {
   if (!mainWin) return;
   if (!mainWin.isVisible()) mainWin.show();
   if (mainWin.isMinimized()) mainWin.restore();
   mainWin.focus();
+  const l = linkFrom(argv); if (l) mainWin.webContents.send('app-link', l);
 });
+ipcMain.handle('startup-link', () => { const l = startLink; startLink = null; return l; });
 
 function startServer() {
   return new Promise((resolve, reject) => {
@@ -639,6 +645,11 @@ ipcMain.on('engine-config', (_e, opts) => { if (engine.configure(opts || {}) && 
 ipcMain.on('engine-restart', (_e, opts) => engine.restart(opts || {}));
 ipcMain.on('engine-stop', () => engine.stop());
 ipcMain.on('eq-set', (_e, eq) => engine.setEq(eq));
+ipcMain.on('engine-fade', (_e, secs) => engine.setFade(+secs));
+ipcMain.on('engine-device', (_e, name) => engine.setDevice(typeof name === 'string' ? name : ''));
+ipcMain.handle('engine-devices', () => engine.listDevices());
+// Lyrics translation, playlist import, concerts and tempo: web lookups the page can't make itself.
+ipcMain.handle('extras', (_e, action, a = {}) => require('./extras').run(action, a));
 
 /* ---------------- crash reports ---------------- */
 // A window that crashed: save a report, and bring the main window back (a few times at most, so a

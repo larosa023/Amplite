@@ -57,6 +57,8 @@
         <i class="nav-gap" aria-hidden="true"></i>
         <button class="nav-item" data-open="stats:" data-view="stats" data-i="chart" title="Your stats"><span>Stats</span></button>
         <button class="nav-item" data-open="timeline:" data-view="timeline" data-i="clock" title="Your music timeline, month by month"><span>Timeline</span></button>
+        <button class="nav-item" data-open="history:" data-view="history" data-i="history" title="Every song you’ve played, by day"><span>History</span></button>
+        <button class="nav-item" data-open="concerts:" data-view="concerts" data-i="ticket" title="Concerts near you by artists you play"><span>Concerts</span><b class="nav-badge" id="ccBadge" hidden></b></button>
         <button class="nav-item" data-open="friends:" data-view="friends" data-i="user" title="What your friends are playing (Last.fm)"><span>Friends</span></button>
       </nav>
       <div class="side-scroll">
@@ -81,10 +83,13 @@
         <div class="spacer"></div>
         <button id="themeBtn" class="round-btn" data-i="palette" title="Themes"></button>
         <button id="settingsBtn" class="round-btn" data-i="gear" title="Settings (Ctrl+,)"></button>
+        <span id="privPill" class="priv-pill" title="Private listening is on: nothing goes to your history, Last.fm or Discord. Click to turn it off">Private</span>
         <div class="user">
           <button id="userBtn" class="user-chip"></button>
           <div id="userMenu" class="popover user-menu hidden">
             <button id="settingsMenuBtn" class="menu-item" data-i="gear"><span>Settings</span></button>
+            <button id="privMenuBtn" class="menu-item app-only" data-i="eyeoff"><span>Private listening</span></button>
+            <button id="togetherMenuBtn" class="menu-item app-only" data-i="together"><span>Listen together…</span></button>
             <button id="updMenuBtn" class="menu-item app-only" data-i="refresh"><span>Check for updates</span></button>
             <button id="logoutBtn" class="menu-item" data-i="logout"><span>Log out</span></button>
             <div id="verLine" class="ver-line app-only"></div>
@@ -95,6 +100,7 @@
       <aside id="drawer" class="drawer hidden" aria-label="Queue and lyrics">
         <header class="drawer-head">
           <div class="drawer-tabs"><button data-dtab="queue">Queue</button><button data-dtab="lyrics">Lyrics</button><button data-dtab="info">Info</button></div>
+          <button class="pill-tog app-only icon-tog" id="transBtn" data-i="globe" title="Translate the lyrics" aria-label="Translate the lyrics"></button>
           <button class="pill-tog app-only" id="deskLyricsBtn" title="Show lyrics on your desktop">Desktop</button>
           <button class="round-btn" data-dclose data-i="x" title="Close"></button>
         </header>
@@ -110,6 +116,7 @@
           <div id="npArtist" class="np-artist"></div>
         </div>
         <button id="likeBtn" class="icon-btn like" data-i="heart" title="Save to Liked Songs"></button>
+        <button id="rateBtn" class="icon-btn rate-btn" data-i="star" title="Rate this song (Alt+1 to 5)" hidden><b></b></button>
       </div>
       <div class="ctrl">
         <div class="ctrl-btns">
@@ -132,6 +139,8 @@
         <button id="lyricsBtn" class="icon-btn toggle" data-i="mic" title="Lyrics (L)"></button>
         <button id="queueBtn" class="icon-btn toggle" data-i="queue" title="Queue (Q)"></button>
         <button id="sleepBtn" class="icon-btn toggle" data-i="moon" title="Sleep timer"><span class="sleep-left"></span><i class="sleep-bar" aria-hidden="true"></i></button>
+        <button id="togetherPill" class="together-pill hidden" title="Listening together"></button>
+        <button id="outBtn" class="icon-btn toggle" data-i="output" title="Choose speakers or headphones" hidden></button>
         <button id="muteBtn" class="icon-btn" title="Mute"></button>
         <input id="vol" class="range vol" type="range" min="0" max="100" aria-label="Volume">
         <button id="ampBtn" class="amp-btn" data-i="amp" title="Mini Amp (M)"><span>AMP</span></button>

@@ -1,7 +1,7 @@
 {
   "name": "amplite",
   "productName": "Amplite",
-  "version": "1.45.0",
+  "version": "1.46.0",
   "description": "A lightweight Spotify desktop player with themes and a mini amp.",
   "main": "main.js",
   "author": "larosa023",
@@ -34,6 +34,7 @@
       "integrations.js",
       "ollama.js",
       "mixer.js",
+      "extras.js",
       "src/**/*",
       "build/icon.png",
       "!**/*.map",
@@ -86,7 +87,15 @@
     "electronLanguages": [
       "en-US"
     ],
-    "compression": "maximum"
+    "compression": "maximum",
+    "protocols": [
+      {
+        "name": "Amplite",
+        "schemes": [
+          "amplite"
+        ]
+      }
+    ]
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

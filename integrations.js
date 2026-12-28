@@ -19,6 +19,8 @@ const position = () => (!cur.track ? 0 : cur.paused ? cur.at : Date.now() - cur.
 
 /* ---------------- taskbar ---------------- */
 let win = null, send = () => {}, taskbarOn = true, progressT = null, lastButtons = '';
+// Private listening (Amplite → account menu): no history, no skips, no Last.fm, no Discord status.
+let privateOn = false;
 const icon = n => nativeImage.createFromPath(path.join(__dirname, 'build', 'thumb', n + '.png'));
 function setButtons() {
   if (!win || win.isDestroyed() || process.platform !== 'win32') return;
@@ -95,7 +97,7 @@ function discordUpdate() {
   if (!discord.ready) return;
   const t = cur.track;
   // Shown only while playing; a paused song clears the status, like Spotify does.
-  const activity = t && !cur.paused ? {
+  const activity = t && !cur.paused && !privateOn ? {
     type: 2, // "Listening to"
     status_display_type: 2, // under your name in Discord, show the song (details) instead of "Amplite"
     details: t.title.slice(0, 128) || 'Unknown',
@@ -286,7 +288,7 @@ const lfmReady = () => lfm.on && lfm.session && lfm.key && lfm.secret;
 
 function lfmNowPlaying(force) {
   const t = cur.track;
-  if (!lfmReady() || !t || cur.paused) return;
+  if (!lfmReady() || !t || cur.paused || privateOn) return;
   if (!force && lfm.nowSent === t.uri) return;
   lfm.nowSent = t.uri;
   const p = { track: t.title, artist: t.artist };
@@ -320,7 +322,7 @@ function lfmTick() {
   const now = Date.now(), t = cur.track;
   if (t && !cur.paused && lfm.lastTick) lfm.listened += Math.min(now - lfm.lastTick, 15000);
   lfm.lastTick = now;
-  if (!lfmReady() || !t || lfm.scrobbled === t.key) return;
+  if (!lfmReady() || !t || lfm.scrobbled === t.key || privateOn || t.private) return;
   const need = Math.min(240000, (t.duration || 0) / 2);
   if ((t.duration || 0) > 30000 && lfm.listened >= need) {
     lfm.scrobbled = t.key;
@@ -337,7 +339,7 @@ setInterval(() => lfmFlush(), 5 * 60000).unref?.();
 const HIST = 'history.jsonl';
 let held = null; // a song that briefly vanished (nothing playing); resumes if it comes back
 function commitPlay(t, ms, sync = false) {
-  if (!t || !t.uri) return;
+  if (!t || !t.uri || t.private) return;
   const counts = ms >= 30000 || (t.duration && ms >= t.duration * 0.8 && ms >= 10000);
   if (!counts) return;
   const rec = { ts: Math.floor(t.firstAt / 1000), ms: Math.round(Math.min(ms, (t.duration || ms) + 5000)), uri: t.uri, title: t.title, artist: t.artist, artists: t.artists?.length ? t.artists : [t.artist],
@@ -361,7 +363,7 @@ function clearHistory() { try { fs.unlinkSync(file(HIST)); } catch {} try { fs.u
 // Skips: songs you pressed Next on early (before 30 s or half the song). Used by Stats.
 const SKIPS = 'skips.jsonl';
 function appendSkip(r) {
-  if (!r || typeof r.uri !== 'string' || !/^spotify:track:/.test(r.uri)) return;
+  if (!r || typeof r.uri !== 'string' || !/^spotify:track:/.test(r.uri) || privateOn) return;
   const rec = { ts: Math.floor(Date.now() / 1000), uri: r.uri, title: String(r.title || '').slice(0, 200), artist: String(r.artist || '').slice(0, 200), at: Math.round(+r.at || 0), ctx: /^spotify:[a-z]+:[A-Za-z0-9:]+$/.test(r.ctx || '') ? r.ctx : '' };
   try { fs.appendFile(file(SKIPS), JSON.stringify(rec) + '\n', () => {}); } catch {}
 }
@@ -409,6 +411,7 @@ function update(n = {}) {
       image: n.image || '', duration: n.duration || 0, firstAt: Date.now() - (n.position || 0),
       artistIds: Array.isArray(n.artistIds) ? n.artistIds.slice(0, 6) : [], albumId: n.albumId || '',
       artists: Array.isArray(n.artistNames) ? n.artistNames.slice(0, 6).map(String) : [],
+      private: privateOn,
     };
     if (!sameTrack || replay) { lfm.listened = 0; lfm.lastTick = Date.now(); lfm.nowSent = ''; }
     cur = { track, paused: n.paused !== false, at: n.position || 0, startedAt: Date.now() - (n.position || 0) };
@@ -426,6 +429,11 @@ function init(mainWindow, sendMedia, prefs = {}) {
 }
 function configure(p = {}) {
   if ('taskbar' in p) { taskbarOn = p.taskbar !== false; lastButtons = ''; taskbarTick(); }
+  if ('private' in p) {
+    privateOn = !!p.private;
+    if (privateOn && cur.track) cur.track.private = true; // the song playing now is kept out too
+    discord.lastSent = ''; discordUpdate();
+  }
   if ('discord' in p || 'discordAppId' in p) discordConfig({ on: p.discord ?? discord.on, appId: p.discordAppId ?? discord.appId });
 }
 

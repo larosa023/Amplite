@@ -1,5 +1,6 @@
 import { glassDrop } from './glassdrop.js';
-import { bellRing, followFill, heartFly, menuGrow, rowShine, shuffleCross, skipSlide, tileFlip, ampDock, BARS, calm, binDrop, dropIn, flapFlip, keyLight, seekBubble, skinFlicker, vizSwitch, volRing, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
+import * as PLUS from './plus.js';
+import { stagger, pop, bellRing, followFill, heartFly, menuGrow, rowShine, shuffleCross, skipSlide, tileFlip, ampDock, BARS, calm, binDrop, dropIn, flapFlip, keyLight, seekBubble, skinFlicker, vizSwitch, volRing, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -65,7 +66,7 @@ const AMP_DEFAULTS = {
   scroll: 'normal', time: 'elapsed', opacity: 100, onTop: true, snap: true, corner: 'none', eqOpen: false, plOpen: false, lyricLine: false,
 };
 const EQ_DEFAULTS = { enabled: false, preamp: 0, auto: true, preset: 'flat', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
-const DEFAULTS = { ui: { sideMin: false, lite: false, accent: '', closeToTray: true, startup: 'off', hwAccel: true, taskbar: true, discord: false, discordAppId: '', smartShuffle: true, radio: true, remote: false, deskLyrics: false, dlLocked: false, dlSize: 'm', dlLook: 'shadow', dlNext: true, lyrLate: 0, dlKaraoke: true, wavy: true, barStyle: 'wave', tilt: true, pageMove: true, fsViz: 'off' }, eq: EQ_DEFAULTS, amp: AMP_DEFAULTS, audio: { bitrate: 320, normalise: false, source: 'auto', hideSpotify: true } };
+const DEFAULTS = { ui: { sideMin: false, lite: false, accent: '', closeToTray: true, startup: 'off', hwAccel: true, taskbar: true, discord: false, discordAppId: '', smartShuffle: true, radio: true, remote: false, deskLyrics: false, dlLocked: false, dlSize: 'm', dlLook: 'shadow', dlNext: true, lyrLate: 0, dlKaraoke: true, wavy: true, barStyle: 'wave', tilt: true, pageMove: true, fsViz: 'off', private: false, transOn: false, transTo: '', concerts: null, radar: true }, eq: EQ_DEFAULTS, amp: AMP_DEFAULTS, audio: { bitrate: 320, normalise: false, source: 'auto', hideSpotify: true, fade: 0, fadeAlbum: true, device: '' } };
 const BAR_STYLES = [['wave', 'Wave'], ['classic', 'Classic'], ['pill', 'Pill'], ['rail', 'Rail'], ['thin', 'Thin'], ['knob', 'Knob'], ['bars', 'Bars'], ['segments', 'Blocks'], ['dots', 'Dots'], ['dashes', 'Dashes'], ['gradient', 'Gradient'], ['neon', 'Neon'], ['glow', 'Glow'], ['shimmer', 'Shimmer'], ['flow', 'Flow']]; // progress bar styles, Settings → General → Motion
 const clone = o => JSON.parse(JSON.stringify(o));
 const CFG = (() => {
@@ -85,11 +86,25 @@ function setK(k, v) {
   if (k.startsWith('eq.')) applyEq();
   else if (k.startsWith('amp.')) applyAmp();
   else if (k.startsWith('ui.')) applyUI();
+  else if (/^audio\.(fade|device)/.test(k)) PLUS.applyAudioPlus();
   else if (k.startsWith('audio.')) applyAudio();
+  if (k === 'ui.private') PLUS.applyPrivate(true);
+  if (k === 'ui.transOn' || k === 'ui.transTo') { TRANS.cache = null; if (D.tab === 'lyrics') renderLyrics(); }
   syncControls();
 }
 
 const ICONS = {
+  star: '<path d="M12 3.3l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.7l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+  ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
+  output: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.3 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.3-3.5-8.5s1.1-6 3.5-8.5z"/>',
+  tempo: '<path d="M9 3.5h6l3.5 17h-13z"/><path d="M12 15l4.5-8"/>',
+  eyeoff: '<path d="M3 3l18 18M10.6 6.1A9.7 9.7 0 0 1 12 6c5 0 8.5 4.5 9.5 6a16 16 0 0 1-3 3.4M6.6 6.6A16 16 0 0 0 2.5 12c1 1.5 4.5 6 9.5 6 1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  together: '<circle cx="8.5" cy="9" r="3.2"/><circle cx="16.5" cy="10" r="2.6"/><path d="M3 19c.6-3 2.8-4.6 5.5-4.6S13.4 16 14 19M14.6 14.6c2.6-.4 5.6.7 6.4 4.4"/>',
+  import: '<path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 16.5v2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2"/>',
+  ticket: '<path d="M3.5 8a2 2 0 0 0 0 4 2 2 0 0 1 0 4v1.5h17V16a2 2 0 0 1 0-4 2 2 0 0 0 0-4V6.5h-17z"/><path d="M14 6.5v11" stroke-dasharray="2 2"/>',
+  history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4.5V9H8M12 7.5V12l3 2"/>',
+  wand: '<path d="M4 20L15.5 8.5M14 4v3M19.5 9.5h-3M18 5.5l-2 2M17 13.5v2M9.5 4.5H11"/>',
   play: ['M8 5.5v13l11-6.5z'], pause: ['M6.5 5h4v14h-4zM13.5 5h4v14h-4z'],
   next: ['M5 6l9 6-9 6zM16 6h2.5v12H16z'], prev: ['M19 6l-9 6 9 6zM5.5 6H8v12H5.5z'], stop: ['M6 6h12v12H6z'],
   shuffle: '<g class="sa"><path d="M16 3h5v5M4 20 21 3"/></g><g class="sb"><path d="M21 16v5h-5M15 15l6 6M4 4l5 5"/></g>',
@@ -537,6 +552,7 @@ function showSaved() {
 function playSaved() {
   const n = S.now, position_ms = Math.max(0, Math.round(pos())), i = n.uris?.indexOf(n.uri) ?? -1;
   n.position = position_ms; n.ts = performance.now(); n.paused = false; S.savedAt = Date.now(); updatePlayerUI();
+  setTimeout(() => PLUS.restoreQueue(), 0);
   return startPlayback(/^spotify:(playlist|album):|:collection$/.test(n.context || '') ? { context_uri: n.context, offset: { uri: n.uri }, position_ms }
     : { uris: i >= 0 ? n.uris : [n.uri], offset: { position: Math.max(0, i) }, position_ms });
 }
@@ -828,6 +844,8 @@ async function startPlayback(body) {
   activate();
   S.ampShuf = null; // a new list: Amplite's own shuffle (below) no longer applies
   S.lastPlay = { body, t: Date.now() }; acted();
+  TOGETHER?.userPlayed();
+  if (!S.firstPlayed) { S.firstPlayed = true; if (S.now?.source !== 'saved') setTimeout(() => PLUS.restoreQueue({ ask: true }), 4000); }
   const mySeq = S.playSeq = (S.playSeq || 0) + 1;
   const dev = await target();
   if (mySeq !== S.playSeq) return; // a newer click happened while we waited for the device
@@ -835,7 +853,8 @@ async function startPlayback(body) {
   if (body.uris) {
     // Only real song/episode IDs, each once (a duplicate or a stray ID makes Spotify refuse the whole list).
     const seen = new Set(), first = body.uris[body.offset?.position || 0];
-    body = { ...body, uris: body.uris.filter(u => /^spotify:(track|episode):[A-Za-z0-9]+$/.test(u) && !seen.has(u) && seen.add(u)) };
+    body = { ...body, uris: body.uris.filter(u => /^spotify:(track|episode):[A-Za-z0-9]+$/.test(u) && (u === first || !PLUS.isBlocked(u)) && !seen.has(u) && seen.add(u)) };
+    if (PLUS.isBlocked(first)) PLUS.allowOnce(first);
     if (body.offset && 'position' in body.offset) body.offset = { position: Math.max(0, body.uris.indexOf(first)) };
   }
   // Some accounts' engines refuse plain song lists ("Restriction violated") while playlists play fine.
@@ -940,6 +959,7 @@ async function seek(ms) {
   if (!S.now) return;
   ms = Math.max(0, Math.round(ms));
   S.engPos = null; S.now.position = ms; S.now.ts = performance.now();
+  setTimeout(() => TOGETHER?.changed(), 300); // friends listening along jump too
   if (S.now.source === 'saved' && S.now.paused) return updatePlayerUI(); // Play starts from there
   if (isLocal()) return S.player.seek(ms);
   acted({ position: ms, uri: S.now.uri, ts: performance.now() });
@@ -1083,6 +1103,14 @@ function setVolume(v) {
 /* ---------------- sleep timer ---------------- */
 // The fade works on top of your volume and never changes the saved one (f: 1 = normal, 0 = silent).
 let SLEEP = null, fadeSentAt = 0;
+// Listen together (together.js): loaded the first time you open it or follow a friend's link.
+let TOGETHER = null;
+async function openTogether(code) {
+  if (!IS_APP) return;
+  TOGETHER ||= (await import('./together.js')).makeTogether({ S, api, toast, esc, svg, store, pos, startPlayback, seek, pause, resume, pollSoon, updatePlayerUI, $ });
+  TOGETHER.open(code);
+}
+const skipQuiet = async () => { acted(); try { await api('/me/player/next', { method: 'POST' }); pollBurst(); } catch {} };
 function fadeLevel(f) {
   const v = S.volume * f; S.fading = f < 1; S.volAt = Date.now();
   if (isLocal()) { try { S.player.setVolume(v)?.catch?.(() => {}); } catch {} return; }
@@ -1171,6 +1199,7 @@ const artistLinks = arr => (arr || []).map(a => a.id ? `<a data-open="artist:${e
 
 function updatePlayerUI() {
   const n = S.now;
+  if ((n?.uri || '') + (n?.paused ? 'p' : '') !== S.plusKey) { const was = S.plusUri; S.plusKey = (n?.uri || '') + (n?.paused ? 'p' : ''); S.plusUri = n?.uri || ''; if (was !== S.plusUri) PLUS.onSong(n); else PLUS.paintRateBtn(); TOGETHER?.changed(); }
   if (FS.open) { fsTrack(); fsState(); }
   if (CFG.ui.deskLyrics) deskLyricsTick();
   const tEl = $('#npTitle'), newTitle = n?.name || 'Nothing playing';
@@ -1333,7 +1362,7 @@ async function viewPlaylists(el, _arg, alive) {
   let tab = store.get('plsTab', 'all'); if (!kinds[tab] || (tab !== 'all' && !count(tab))) tab = 'all';
   const chip = (k, label) => count(k) || k === 'all' ? `<button class="${tab === k ? 'on' : ''}" data-plstab="${k}">${label} <em>${count(k)}</em></button>` : '';
   el.innerHTML = `<div class="pad lib pls"><header class="lib-head"><div><h1>Playlists</h1></div>
-      <div class="pls-acts"><button class="btn primary" data-pls="new">${svg('plus')} New playlist</button>${IS_APP ? `<button class="btn ctl" data-pls="ai">${svg('sparkle')} Make a playlist</button>` : ''}<button class="btn ctl" data-pls="health" title="Find songs that won’t play and duplicates">${svg('check')} Health check</button><button class="btn ctl" data-pls="blend" title="Spotify hides Blends and Daylists from apps. Paste a link to add one">${svg('plus')} Add a Blend</button></div></header>
+      <div class="pls-acts"><button class="btn primary" data-pls="new">${svg('plus')} New playlist</button>${IS_APP ? `<button class="btn ctl" data-pls="ai">${svg('sparkle')} Make a playlist</button>` : ''}${IS_APP ? `<button class="btn ctl" data-pls="smart" title="Playlists that fill themselves from rules">${svg('wand')} Smart playlist</button><button class="btn ctl" data-pls="import" title="Bring a playlist over from YouTube or Apple Music">${svg('import')} Import</button>` : ''}<button class="btn ctl" data-pls="rated" title="Songs you’ve rated, best first">${svg('star')} Top rated</button><button class="btn ctl" data-pls="health" title="Find songs that won’t play and duplicates">${svg('check')} Health check</button><button class="btn ctl" data-pls="blend" title="Spotify hides Blends and Daylists from apps. Paste a link to add one">${svg('plus')} Add a Blend</button></div></header>
     <form class="pls-add" id="plsAdd" hidden><div><b>Add a Blend or Spotify mix</b><span class="muted">Spotify doesn’t share Blends, Daylists or made-for-you mixes with apps, so Amplite can’t see them on its own. In Spotify, open the playlist, choose Share › Copy link, and paste it here. Blends you play in Spotify or on your phone get added automatically.</span></div>
       <input id="plsAddIn" type="text" placeholder="https://open.spotify.com/playlist/…" autocomplete="off" spellcheck="false"><button class="btn primary" type="submit">Add</button></form>
     <div class="lib-ctl pls-ctl"><div class="seg st-range">${chip('all', 'All')}${chip('mine', 'Made by you')}${chip('followed', 'Followed')}${chip('collab', 'Collaborative')}${chip('made', 'Blends & Spotify mixes')}</div>
@@ -1359,6 +1388,7 @@ async function viewPlaylists(el, _arg, alive) {
   el.querySelector('.pls-ctl').addEventListener('click', e => { const b = e.target.closest('[data-plstab]'); if (b && b.dataset.plstab !== tab) { tab = b.dataset.plstab; store.set('plsTab', tab); el.querySelectorAll('[data-plstab]').forEach(x => x.classList.toggle('on', x === b)); draw(); } });
   el.querySelector('.pls-acts').addEventListener('click', e => { const b = e.target.closest('[data-pls]'); if (!b) return; const a = b.dataset.pls;
     if (a === 'new') $('#newPlBtn')?.click(); else if (a === 'ai') $('#aiPlBtn')?.click(); else if (a === 'health') navigate('health', '');
+    else if (a === 'smart') openSmartPl(); else if (a === 'import') openImportPl(); else if (a === 'rated') navigate('rated', '');
     else if (a === 'blend') { const f = $('#plsAdd'); f.hidden = !f.hidden; if (!f.hidden) $('#plsAddIn').focus(); } });
   $('#plsAdd').addEventListener('submit', async e => {
     e.preventDefault(); const id = parsePlLink($('#plsAddIn').value);
@@ -1411,12 +1441,88 @@ async function viewLibrary(el, _arg, alive) {
   $('#libGrid').addEventListener('click', e => { if (e.target.closest('[data-allow-login]')) login(); });
   el.querySelector('.lib-ctl').addEventListener('click', e => { const b = e.target.closest('[data-libtab]'); if (b && b.dataset.libtab !== tab) { store.set('libTab', b.dataset.libtab); navigate('library', '', false); } });
 }
+/* ---------------- 1.46: smart playlists, import, concerts, top rated, release radar ---------------- */
+const smartMod = () => import('./smart.js');
+const smartCtx = () => ({ S, api, store, toast, esc, svg, navigate, pageAll, norm, histItems, rateLimited, playlistChanged, refreshPlaylists: () => loadPlaylists(),
+  isBlocked: PLUS.isBlocked, ratingOf: PLUS.ratingOf, features: PLUS.features, featureOf: PLUS.featureOf });
+async function openSmartPl(id) { (await smartMod()).openSmart(smartCtx(), id); }
+async function openImportPl() { (await import('./importer.js')).openImport({ api, norm, toast, navigate, addToPlaylist, esc, svg, refreshPlaylists: () => loadPlaylists() }); }
+let CONCERTS = null;
+async function concertsMod() {
+  return CONCERTS ||= (await import('./concerts.js')).makeConcerts({ S, CFG, store, toast, esc, svg, navigate, histItems, setK, IS_APP, isBlocked: PLUS.isBlocked, since: t => sinceStr(t), openSettings });
+}
+// Top rated: every song you've given stars to, best first, with a filter by stars.
+async function viewRated(el, _a, alive) {
+  const all = PLUS.rated(), min = store.get('ratedMin', 1);
+  const list = all.filter(r => r.stars >= min).sort((a, b) => b.stars - a.stars || (b.at || 0) - (a.at || 0));
+  const ids = list.map(r => r.uri.split(':')[2]).filter(Boolean);
+  const got = new Map();
+  for (let i = 0; i < ids.length; i += 50) {
+    try { const d = await api('/tracks', { query: { ids: ids.slice(i, i + 50).join(','), market: 'from_token' } }); for (const t of d?.tracks || []) { const n = norm(t); if (n) got.set(n.uri, n); } }
+    catch (e) { if (e.status === 429) break; }
+    if (!alive()) return;
+  }
+  const tracks = list.map(r => got.get(r.uri) || { uri: r.uri, id: r.uri.split(':')[2], name: r.name, artists: [{ name: r.artist, id: r.artistId }], album: { id: r.albumId, name: '', image: r.image }, duration: 0, playable: true });
+  S.hero = { tracks, context: null };
+  el.innerHTML = hero({ art: `<div class="hero-art rated-art">${svg('star')}</div>`, kind: 'Your ratings', title: 'Top rated',
+      desc: 'Songs you’ve given stars to. Rate any song from its right-click menu, the star in the player bar, or Alt+1 to 5.',
+      meta: `${all.length} rated song${all.length === 1 ? '' : 's'}`, tools: tracks.length > 0,
+      extra: `<div class="seg st-range rated-min">${[[1, 'All'], [3, '★★★+'], [4, '★★★★+'], [5, '★★★★★']].map(([v, t]) => `<button data-rated-min="${v}" class="${v === min ? 'on' : ''}">${t}</button>`).join('')}</div>${tracks.length ? `<button class="pill-btn ghost" id="ratedSave">${svg('listadd')} Save as playlist</button>` : ''}` })
+    + `<div class="pad">${tracks.length ? trackTable(tracks) : `<div class="empty"><h2>${all.length ? 'Nothing at that many stars yet' : 'No ratings yet'}</h2><p>Right-click a song and choose Rate, or press Alt+1 to 5 while it plays.</p></div>`}</div>`;
+  if (tracks.length) initListTools();
+  el.querySelector('.rated-min')?.addEventListener('click', e => { const b = e.target.closest('[data-rated-min]'); if (b) pill(b.parentElement, 'button.on', () => { store.set('ratedMin', +b.dataset.ratedMin); navigate('rated', '', false); }); });
+  const sv = $('#ratedSave'); if (sv) sv.onclick = async () => {
+    sv.disabled = true;
+    try {
+      const name = min > 1 ? `Top rated · ${'★'.repeat(min)}${min < 5 ? '+' : ''}` : 'Top rated';
+      const pl = await api('/me/playlists', { method: 'POST', body: { name, public: false, description: 'Songs you rated in Amplite, best first.' } });
+      const uris = tracks.filter(t => t.playable).map(t => t.uri);
+      for (let i = 0; i < uris.length; i += 100) await addToPlaylist(pl.id, uris.slice(i, i + 100));
+      loadPlaylists().catch(() => {});
+      toast(`Created “${name}” with ${uris.length} songs`, { label: 'Open', run: () => navigate('playlist', pl.id) });
+    } catch (e) { toast(`Couldn’t save it (${e.message}).`); } finally { sv.disabled = false; }
+  };
+}
+// Release Radar: every Friday, one playlist in your Spotify with the newest songs from the artists you
+// follow and play most (what New releases finds), refreshed in place like Discover Mix.
+const fridayOf = (d = new Date()) => { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 2) % 7)); return x.toISOString().slice(0, 10); };
+const rrKey = () => 'radarPl:' + (S.me?.id || '');
+const RR = { busy: false };
+async function radarMake({ quiet = true, force = false } = {}) {
+  if (RR.busy || !S.me || rateLimited()) return;
+  const st = store.get(rrKey(), null) || {}, week = fridayOf();
+  if (!force && st.week === week) return;
+  const items = nrGet().items, recent = d => items.filter(x => Date.now() - relTime(x.date) < d * 864e5);
+  let picks = recent(7); if (picks.length < 6) picks = recent(14);
+  if (!picks.length) return quiet ? null : toast('No new releases from your artists in the last two weeks.');
+  RR.busy = true;
+  try {
+    const uris = [], names = new Set();
+    for (const x of picks.slice(0, 40)) {
+      if (uris.length >= 60) break;
+      let d; try { d = await api(`/albums/${x.id}/tracks`, { bg: true, query: { limit: 50 } }); } catch (e) { if (e.status === 429) break; continue; }
+      // Singles and EPs come whole; from an album, its first songs.
+      const songs = (d?.items || []).filter(t => !PLUS.isBlocked(t)).slice(0, x.type === 'album' || x.type === 'compilation' ? 2 : 4);
+      for (const t of songs) { const k = (t.name || '').toLowerCase() + '|' + (t.artists?.[0]?.id || ''); if (names.has(k)) continue; names.add(k); uris.push(t.uri); }
+    }
+    if (!uris.length) return;
+    const desc = `New songs from artists you follow and play most, made by Amplite every Friday. Week of ${new Date(week + 'T12:00:00').toLocaleDateString([], { month: 'long', day: 'numeric' })}.`;
+    let id = st.plId;
+    if (id) { try { await api(`/playlists/${id}/items`, { method: 'PUT', body: { uris: uris.slice(0, 100) } }); await api(`/playlists/${id}`, { method: 'PUT', body: { description: desc } }).catch(() => {}); playlistChanged(id); } catch (e) { if (e.status !== 404 && e.status !== 403) throw e; id = null; } }
+    if (!id) { const pl = await api('/me/playlists', { method: 'POST', body: { name: 'Release Radar', description: desc, public: false } }); id = pl.id; await api(`/playlists/${id}/items`, { method: 'POST', body: { uris: uris.slice(0, 100) } }); loadPlaylists().catch(() => {}); }
+    store.set(rrKey(), { week, plId: id, at: Date.now(), n: uris.length });
+    toast(`Your Release Radar is ready: ${uris.length} new songs`, { label: 'Open', run: () => navigate('playlist', id) });
+    if (S.cur?.name === 'releases') { const b = $('#rrOpen'); if (b) { b.hidden = false; b.dataset.open = 'playlist:' + id; pop(b); } }
+  } catch (e) { if (!quiet) toast(`Couldn’t make the Release Radar (${e.message}).`); } finally { RR.busy = false; }
+}
 const VIEWS = { friends: async (el, _a, alive) => (await import('./friends.js')).viewFriends(el, { store, esc, svg, toast, api, resolveRec, playUris: u => playUris(u, 0), navigate, refreshPlaylists, needsEditPermission, rateLimited }, alive), timeline: async (el, _a, alive) => (await import('./timeline.js')).viewTimeline(el, {
     histItems, pool, resolveRec, playUris, api, toast, esc, svg, store, navigate, needsEditPermission, refreshPlaylists,
     forgetHistory: () => {},
     searchFor: q => { $('#searchInput').value = q; SR.kind = 'all'; navigate('search'); } }, alive), health: async (el, arg) => (await import('./health.js')).viewHealth(el, {
     api, pageAll, norm, img, findDuplicates, editablePlaylists, addToPlaylist, removeFromPlaylist, rewritePlaylist, needsEditPermission,
-    toast, esc, svg, store, rateLimited, recKey, sameArtist, since: t => sinceStr(t) }, arg), discover: viewDiscover, releases: viewReleases, library: viewLibrary, playlists: viewPlaylists, home: viewHome, search: viewSearch, liked: viewLiked, playlist: viewPlaylist, album: viewAlbum, artist: viewArtist, stats: viewStats };
+    toast, esc, svg, store, rateLimited, recKey, sameArtist, since: t => sinceStr(t) }, arg), history: async (el, _a, alive) => (await import('./history.js')).viewHistory(el, { histItems, esc, svg, toast, navigate, resolveRec, playUris, isPrivate: PLUS.isPrivate }, alive),
+    concerts: async (el, _a, alive) => (await concertsMod()).view(el, alive), rated: viewRated,
+    discover: viewDiscover, releases: viewReleases, library: viewLibrary, playlists: viewPlaylists, home: viewHome, search: viewSearch, liked: viewLiked, playlist: viewPlaylist, album: viewAlbum, artist: viewArtist, stats: viewStats };
 let navToken = 0;
 
 async function navigate(name, arg = '', push = true) {
@@ -1443,7 +1549,7 @@ async function navigate(name, arg = '', push = true) {
   // A page that has already drawn something (and is only filling in the rest) is never covered by it.
   const before = el.firstElementChild;
   const spin = setTimeout(() => { if (alive() && el.firstElementChild === before) el.innerHTML = '<div class="loading"><span></span><span></span><span></span></div>'; }, 120);
-  try { await VIEWS[name](el, arg, alive); }
+  try { await VIEWS[name](el, arg, alive); if (name === 'playlist' && alive() && store.get('smart', [])?.length) smartMod().then(m => alive() && m.decorate(smartCtx(), el, arg)); }
   catch (e) {
     if (alive()) {
       el.innerHTML = `<div class="empty"><h2>Couldn't load that</h2><p>${esc(e.message)}</p><button class="pill-btn" data-nav-retry>Try again</button></div>`;
@@ -1487,14 +1593,17 @@ function card({ kind, id, uri, title, sub, image, round }) {
 
 function trackRow(t, i, { showAlbum, showArt, removable, li }) {
   if (!t) return `<div class="trow-ph" aria-hidden="true"><i></i><b></b></div>`; // still loading
-  const cls = `${t.playable ? '' : ' dim'}${li != null && SEL.li === li && SEL.idx.has(i) ? ' sel' : ''}${S.now?.uri === t.uri ? ' playing' : ''}`;
+  const cls = `${t.playable ? '' : ' dim'}${li != null && SEL.li === li && SEL.idx.has(i) ? ' sel' : ''}${S.now?.uri === t.uri ? ' playing' : ''}${PLUS.isBlocked(t) ? ' blocked' : ''}`;
+  const L = li != null ? S.lists[li] : null, tk = L && (L.sort === 'bpm' || L.sort === 'key') ? PLUS.tempoLabel(PLUS.featureOf(t.id)) : '';
   return `<div class="trow${cls}" draggable="true" data-idx="${i}" data-uri="${esc(t.uri)}">
       <div class="tnum"><span>${i + 1}</span>${S.now?.uri === t.uri ? BARS : ''}${svg('play')}</div>
       <div class="tmain">${showArt && t.album?.image ? `<img src="${esc(t.album.image)}" alt="" loading="lazy" decoding="async">` : ''}
         <div class="ttext"><div class="tname">${esc(t.name)}</div><div class="tartist">${artistLinks(t.artists)}</div></div></div>
       ${showAlbum ? `<div class="talbum">${t.album?.id ? `<a data-open="album:${esc(t.album.id)}">${esc(t.album.name)}</a>` : esc(t.album?.name || '')}</div>` : ''}
-      <div class="tdur">${removable ? `<button class="trm" data-rm title="Remove from this playlist">${svg('minus')}</button>` : ''}${fmt(t.duration)}</div></div>`;
+      <div class="tdur">${tk ? `<span class="t-bpm">${esc(tk)}</span>` : ''}${rateChip(t.uri)}${removable ? `<button class="trm" data-rm title="Remove from this playlist">${svg('minus')}</button>` : ''}${fmt(t.duration)}</div></div>`;
 }
+const rateChip = uri => { const r = PLUS.ratingOf(uri); return r ? `<span class="t-rate" title="${r} star${r > 1 ? 's' : ''}">${'★'.repeat(r)}</span>` : ''; };
+const rowTrack = row => S.lists[+row.closest('.tracks')?.dataset.list]?.tracks[+row.dataset.idx] || null;
 const trackRows = (tracks, L, offset = 0) => tracks.map((t, j) => trackRow(t, j + offset, L)).join('');
 // Long lists only keep the rows around what you can see in the page; the rest is empty space of the
 // right height. A 10,000-song list scrolls like a 50-song one.
@@ -1574,6 +1683,9 @@ const SORTS = {
   artist: ['Artist', (a, b) => (a.artists[0]?.name || '').localeCompare(b.artists[0]?.name || '') || a.name.localeCompare(b.name)],
   album: ['Album', (a, b) => (a.album?.name || '').localeCompare(b.album?.name || '')],
   duration: ['Duration', (a, b) => a.duration - b.duration],
+  rating: ['Your rating', (a, b) => PLUS.ratingOf(b.uri) - PLUS.ratingOf(a.uri)],
+  bpm: ['Tempo (BPM)', (a, b) => (PLUS.featureOf(a.id)?.[0] || 999) - (PLUS.featureOf(b.id)?.[0] || 999)],
+  key: ['Key', (a, b) => PLUS.keySort(PLUS.featureOf(a.id)) - PLUS.keySort(PLUS.featureOf(b.id)) || (PLUS.featureOf(a.id)?.[0] || 0) - (PLUS.featureOf(b.id)?.[0] || 0)],
 };
 function listToolsHTML() {
   return `<button class="icon-btn big-shuffle" data-hero-shuffle title="Shuffle play">${svg('shuffle')}</button>
@@ -1595,6 +1707,13 @@ async function applyListSort(key) {
   store.set('sort:' + S.cur?.name, key);
   L.sort = key;
   if (L.pending) { await L.pending; if (S.lists[0] !== L || L.sort !== key) return; } // sorting needs every song
+  if (key === 'bpm' || key === 'key') {
+    // Tempo and key are looked up the first time (and remembered), then the list sorts.
+    const ids = L.orig.map(t => t.id).filter(Boolean), missing = ids.filter(id => !PLUS.featureOf(id)).length;
+    if (missing > 40) toast(`Looking up tempo and key for ${missing.toLocaleString()} songs…`);
+    await PLUS.features(ids);
+    if (S.lists[0] !== L || L.sort !== key) return;
+  }
   const cmp = SORTS[key]?.[1];
   L.tracks = cmp ? [...L.orig].sort(cmp) : L.orig;
   clearSel(); refilter(L); drawList(L, true);
@@ -2432,6 +2551,7 @@ async function nrScan(force = false) {
   } catch {} finally {
     NR.busy = false; nrProgress(); nrBadge();
     if (S.cur?.name === 'releases') nrDraw();
+    if (IS_APP && CFG.ui.radar !== false) radarMake().catch(() => {}); // once a week, from Friday on
   }
 }
 // First check 45 s after startup, then every 6 hours.
@@ -2479,7 +2599,7 @@ async function viewReleases(el) {
   S.nrSeenBefore = r.seen.slice(); // the NEW tags stay while you're on the page
   el.innerHTML = `<div class="pad nr"><header class="lib-head"><div><h1>New releases</h1><p class="nr-sub" id="nrStatus"></p></div>
       <div class="lib-ctl"><div class="seg st-range"><button data-nrf="all">All</button><button data-nrf="albums">Albums</button><button data-nrf="singles">Singles &amp; EPs</button></div>
-      <button class="pill-btn" id="nrPlayAll" title="Play the songs from the last two weeks of releases">${svg('play')} Play new songs</button>
+      <button class="pill-btn" id="nrPlayAll" title="Play the songs from the last two weeks of releases">${svg('play')} Play new songs</button>${IS_APP ? `<button class="pill-btn ghost" id="rrOpen" ${(store.get(rrKey(), null) || {}).plId ? `data-open="playlist:${esc(store.get(rrKey()).plId)}"` : 'hidden'} title="This week’s new songs as a playlist in your Spotify, refreshed every Friday">${svg('bell')} Release Radar</button><button class="icon-btn" id="rrMake" title="Make this week’s Release Radar again now">${svg('refresh')}</button>` : ''}
       <button class="icon-btn" id="nrRefresh" title="Check again now">${svg('refresh')}</button></div></header>
     <label class="nr-opt"><input type="checkbox" id="nrTop" ${CFG.ui.nrTop !== false ? 'checked' : ''}> Also include the artists you play most, not only the ones you follow</label>
     <div id="nrList"></div></div>`;
@@ -2488,6 +2608,7 @@ async function viewReleases(el) {
   $('#nrRefresh').onclick = () => nrScan(true);
   $('#nrTop').onchange = e => { setK('ui.nrTop', e.target.checked); nrScan(); };
   $('#nrPlayAll').onclick = nrPlayAll;
+  const rm = $('#rrMake'); if (rm) rm.onclick = async () => { rm.disabled = true; await radarMake({ quiet: false, force: true }); rm.disabled = false; };
   $('#nrList').addEventListener('click', e => { if (e.target.closest('[data-allow-login]')) login(); });
   // Opening the page marks everything as seen, which clears the badge.
   r.seen = [...new Set([...r.seen, ...r.items.map(x => x.id)])]; nrSave(r); nrBadge();
@@ -3103,6 +3224,7 @@ function openDrawer(tab) {
   if (dir) { pill($('.drawer-tabs'), 'button.on', mark); panelSlide($('#drawerBody'), dir); } else mark();
   $('#queueBtn').classList.toggle('on', tab === 'queue'); $('#lyricsBtn').classList.toggle('on', tab === 'lyrics'); $('#infoBtn')?.classList.toggle('on', tab === 'info');
   $('#deskLyricsBtn')?.classList.toggle('hidden', tab !== 'lyrics');
+  $('#transBtn')?.classList.toggle('hidden', tab !== 'lyrics');
   if (tab !== 'queue') $('#drawerBody').dataset.tab = tab;
   tab === 'queue' ? renderQueue() : tab === 'info' ? renderInfo() : renderLyrics();
 }
@@ -3132,12 +3254,19 @@ async function renderInfo() {
     <dl class="info-facts" id="infoFacts">
       ${n.album?.name ? `<div><dt>Album</dt><dd>${n.album.id ? `<a data-open="album:${esc(n.album.id)}">${esc(n.album.name)}</a>` : esc(n.album.name)}</dd></div>` : ''}
       <div><dt>Length</dt><dd>${fmt(n.duration)}</dd></div>
+      ${/^spotify:track:/.test(n.uri) ? `<div><dt>Your rating</dt><dd id="infoRate">${PLUS.starsHTML(PLUS.ratingOf(n.uri))}</dd></div>` : ''}
+      ${IS_APP && n.id ? '<div id="infoTempo" hidden><dt>Tempo</dt><dd></dd></div>' : ''}
     </dl>
     <section class="info-sec" id="infoYou"><h4>Your listening</h4><div class="loading small"><span></span><span></span><span></span></div></section>
     <section class="info-sec" id="infoArtist"></section>
     <section class="info-sec" id="infoNext"></section>
   </div>`;
   const still = () => D.tab === 'info' && D.infoFor === id;
+  if (IS_APP && n.id) PLUS.features([n.id]).then(r => {
+    const f = r[n.id], box = $('#infoTempo'); if (!still() || !box || !f?.[0]) return;
+    box.querySelector('dd').innerHTML = `${f[0]} BPM${f[1] >= 0 ? ` · ${esc(PLUS.keyName(f[1], f[2]))} <span class="muted">(${PLUS.camelot(f[1], f[2])})</span>` : ''}`;
+    box.hidden = false; pop(box);
+  }).catch(() => {});
   // album facts (release date, track number, label) — cached for a couple of minutes
   if (n.album?.id) api(`/albums/${n.album.id}`, { bg: true }).then(al => {
     if (!still()) return;
@@ -3187,21 +3316,22 @@ async function renderQueue() {
     const slide = reorder(body, '.q-row', { deal: Date.now() - (S.dealAt || 0) < 5000 }); S.dealAt = 0;
     const nowT = d?.currently_playing, next = (d?.queue || []).filter(Boolean);
     body.innerHTML = nowT
-      ? `<h4>Now playing</h4>${qRow(nowT, true)}<h4>Next up</h4>${next.length ? next.slice(0, 50).map(t => qRow(t)).join('') : '<p class="muted small-note">Nothing queued.</p>'}
-         <p class="muted small-note">Right-click any song → <b>Add to queue</b>. Spotify doesn’t let apps reorder or remove queued songs.</p>`
+      ? `<div class="q-acts"><button class="pill-btn" data-q-save>${svg('listadd')} Save as playlist</button></div><h4>Now playing</h4>${qRow(nowT, true)}<h4>Next up</h4>${next.length ? next.slice(0, 50).map(t => qRow(t)).join('') : '<p class="muted small-note">Nothing queued.</p>'}
+         <p class="muted small-note">Right-click any song → <b>Add to queue</b>. Songs you queue come back after a restart. Spotify doesn’t let apps reorder or remove them.</p>`
       : '<p class="muted small-note">Start playing something to see what’s up next.</p>';
     slide();
   } catch (e) { body.innerHTML = `<p class="muted small-note">Couldn’t load the queue (${esc(e.message)}).</p>`; }
 }
 async function addManyToQueue(tracks) {
   let n = 0;
-  for (const t of tracks) { try { await api('/me/player/queue', { method: 'POST', query: { uri: t.uri } }); n++; } catch (e) { if (!n) return toast(e.status === 404 ? 'Start playing something first, then add to the queue.' : e.message); break; } }
+  for (const t of tracks) { try { await api('/me/player/queue', { method: 'POST', query: { uri: t.uri } }); n++; PLUS.noteQueued([t]); } catch (e) { if (!n) return toast(e.status === 404 ? 'Start playing something first, then add to the queue.' : e.message); break; } }
   toast(`Added ${n} songs to queue`); if (n) queueDrop($('#queueBtn'), n);
   if (D.tab === 'queue') setTimeout(renderQueue, 500);
 }
-async function addToQueue(uri) {
+async function addToQueue(uri, t = null) {
   try {
     await api('/me/player/queue', { method: 'POST', query: { uri } });
+    PLUS.noteQueued([t || { uri }]);
     toast('Added to queue'); queueDrop($('#queueBtn'));
     if (D.tab === 'queue') setTimeout(renderQueue, 500);
   } catch (e) { toast(e.status === 404 ? 'Start playing something first, then add to the queue.' : e.message); }
@@ -3612,7 +3742,7 @@ async function openCoverMaker() {
 async function openMixer(opts = {}) {
   if (!IS_APP || !window.amplite.mix) return toast('This needs the desktop app.');
   const m = await import('./mixer.js');
-  m.openMixer({ api, norm, esc, svg, fmt, img, toast, store, pool, rateLimited, recKey, sameArtist, tasteArtists, playUris, addToPlaylist, addTracksTo,
+  m.openMixer({ blocked: PLUS.isBlocked, api, norm, esc, svg, fmt, img, toast, store, pool, rateLimited, recKey, sameArtist, tasteArtists, playUris, addToPlaylist, addTracksTo,
     refreshPlaylists, navigate, needsEditPermission, editablePlaylists, pageAll, openAiDialog, hiddenTracks, S }, opts);
 }
 // "More songs" on a playlist you can edit: more in the same style, skipping what's already in it.
@@ -3936,7 +4066,7 @@ async function similarSongs(tracks, { exclude = [], round = 0, seedTracks = null
   const topArtists = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
   const picks = [], perArtist = new Map();
   const take = t => {
-    if (!t || have(t) || picks.length >= 16) return;
+    if (!t || have(t) || picks.length >= 16 || PLUS.isBlocked(t)) return;
     const a = recKey(t.artists[0]?.name, ''); if ((perArtist.get(a) || 0) >= 2) return; // keep it varied
     perArtist.set(a, (perArtist.get(a) || 0) + 1); seen.add(t.uri); seenKey.add(recKey(t.artists[0]?.name, t.name)); picks.push(t);
   };
@@ -4007,7 +4137,7 @@ async function recAction(btn) {
   const id = $('#recs')?.dataset.pl, st = REC.byPl.get(id); if (!st?.picks) return;
   const i = +(btn.dataset.recAdd ?? btn.dataset.recPlay ?? btn.dataset.recQueue), t = st.picks[i]; if (!t) return;
   if (btn.dataset.recPlay != null) return playUris([t.uri], 0);
-  if (btn.dataset.recQueue != null) return addToQueue(t.uri);
+  if (btn.dataset.recQueue != null) return addToQueue(t.uri, t);
   // Add: put it in the playlist, then slide the next suggestion in.
   btn.disabled = true;
   await addTracksTo({ id: S.pl.id, name: S.pl.name }, [t]);
@@ -4180,10 +4310,33 @@ async function renderLyrics() {
   if (D.lines.length) {
     body.innerHTML = `<div class="lyrics synced">${D.lines.map((l, i) => `<p data-li="${i}" data-t="${l.t}">${esc(l.text) || '♪'}</p>`).join('')}</div><p class="muted small-note">Lyrics from LRCLIB · click a line to jump there</p>`;
     tickLyrics(true);
-  } else if (L?.plain) body.innerHTML = `<div class="lyrics">${L.plain.split('\n').map(l => `<p>${esc(l) || '&nbsp;'}</p>`).join('')}</div><p class="muted small-note">Lyrics from LRCLIB (not synced)</p>`;
+    translateLyrics(n, D.lines.map(l => l.text || ''), body);
+  } else if (L?.plain) {
+    body.innerHTML = `<div class="lyrics">${L.plain.split('\n').map((l, i) => `<p data-pl="${i}">${esc(l) || '&nbsp;'}</p>`).join('')}</div><p class="muted small-note">Lyrics from LRCLIB (not synced)</p>`;
+    translateLyrics(n, L.plain.split('\n'), body);
+  }
   else if (L?.instrumental) body.innerHTML = '<p class="muted small-note">♪ Instrumental</p>';
   else body.innerHTML = '<p class="muted small-note">No lyrics found for this song.</p>';
 }
+// Translation: a second, smaller line under each line of the lyrics, in your language (Settings →
+// General → Lyrics picks which). Songs already in your language are left as they are.
+const TRANS = { cache: null };
+async function translateLyrics(n, lines, body) {
+  const b = $('#transBtn'); if (b) { b.classList.toggle('on', !!CFG.ui.transOn); b.title = CFG.ui.transOn ? 'Hide the translation' : 'Translate the lyrics'; }
+  if (!CFG.ui.transOn || !IS_APP || !lines.some(Boolean)) return;
+  const note = body.querySelector('.small-note');
+  const r = await PLUS.translateLines(n.id, lines);
+  if (D.tab !== 'lyrics' || S.now?.id !== n.id || !body.isConnected) return;
+  if (!r?.ok) { if (note) note.insertAdjacentHTML('beforeend', ` · couldn’t translate just now`); return; }
+  if (r.same) { if (note) note.insertAdjacentHTML('beforeend', ' · already in your language'); return; }
+  const rows = [...body.querySelectorAll('.lyrics > p')];
+  rows.forEach((p, i) => { const t = r.lines[i]; if (t && t.toLowerCase() !== (lines[i] || '').trim().toLowerCase()) p.insertAdjacentHTML('afterend', `<p class="tr" aria-label="Translation">${esc(t)}</p>`); });
+  stagger(body.querySelectorAll('.lyrics > p.tr'), { dy: 6, step: 12, max: 500, dur: 320 });
+  if (note) note.insertAdjacentHTML('beforeend', ` · translated from ${esc(langName(r.from))}`);
+  const on = body.querySelector('.lyrics p.on'); if (on) centerIn(body, on);
+  S.transLines = { id: n.id, lines: r.lines };
+}
+const langName = c => { try { return new Intl.DisplayNames([navigator.language || 'en'], { type: 'language' }).of(c) || c; } catch { return c; } };
 // Scrolls only the panel. scrollIntoView also moves everything around it, which pushed the whole app up a little.
 function centerIn(box, el) {
   const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
@@ -4436,6 +4589,10 @@ function bindDrawer() {
     if (e.target.closest('[data-dclose]')) return closeDrawer();
     const tb = e.target.closest('[data-dtab]'); if (tb) { D.tab = null; return openDrawer(tb.dataset.dtab); }
     if (e.target.closest('#deskLyricsBtn')) return toggleDeskLyrics();
+    if (e.target.closest('#transBtn')) return setK('ui.transOn', !CFG.ui.transOn);
+    if (e.target.closest('[data-q-save]')) return PLUS.saveQueueAsPlaylist();
+    const st = e.target.closest('#infoRate [data-star]');
+    if (st && S.now?.uri) { PLUS.rate(S.now, +st.dataset.star); return; }
     const ln = e.target.closest('[data-t]'); if (ln) seek(+ln.dataset.t);
   });
 }
@@ -4472,6 +4629,11 @@ function bindCtx() {
       e.preventDefault();
       return showCtx(e, [{ icon: 'minus', label: `Hide ${nv.textContent.trim()} from the sidebar`, run: () => { setK('ui.navHidden', [...new Set([...(CFG.ui.navHidden || []), nv.dataset.view])]); toast(`Hidden. Bring it back in Settings → General → Sidebar.`); } }]);
     }
+    if (e.target.closest('.player .np') && S.now?.uri) {
+      e.preventDefault(); const n = S.now;
+      return showCtx(e, [{ icon: 'star', label: PLUS.ratingOf(n.uri) ? `Your rating: ${'★'.repeat(PLUS.ratingOf(n.uri))}` : 'Rate…', run: () => PLUS.rateMenu(e, n, $('#rateBtn')) },
+        { icon: 'listadd', label: 'Add to playlist…', run: () => pickPlaylist(e, [{ uri: n.uri, name: n.name, artists: n.artists }]) }, ...PLUS.blockMenu(n)]);
+    }
     const row = e.target.closest('.trow');
     if (row) {
       e.preventDefault();
@@ -4490,11 +4652,13 @@ function bindCtx() {
       }
       const items = [
         { icon: 'play', label: 'Play', run: () => playFrom(L, t) },
-        { icon: 'queue', label: 'Add to queue', run: () => addToQueue(t.uri) },
+        { icon: 'queue', label: 'Add to queue', run: () => addToQueue(t.uri, t) },
         { icon: 'listadd', label: 'Add to playlist…', run: () => pickPlaylist(e, [t]) },
       ];
       if (L.removable && S.pl?.editable) items.push({ icon: 'minus', label: 'Remove from this playlist', run: () => removeTracks(li, [t]) });
       items.push('-');
+      if (/^spotify:track:/.test(t.uri)) items.push({ icon: 'star', label: PLUS.ratingOf(t.uri) ? `Your rating: ${'★'.repeat(PLUS.ratingOf(t.uri))}` : 'Rate…', run: () => PLUS.rateMenu(e, t) });
+      items.push(...PLUS.blockMenu(t), '-');
       if (t.album?.id) items.push({ icon: 'disc', label: 'Go to album', run: () => navigate('album', t.album.id) });
       if (t.artists?.[0]?.id) items.push({ icon: 'user', label: `Go to ${t.artists[0].name}`, run: () => navigate('artist', t.artists[0].id) });
       return showCtx(e, items);
@@ -5192,7 +5356,9 @@ function quickCommands() {
   const now = !!S.now;
   return [
     page('Home', 'home', 'home'), page('Liked Songs', 'liked', 'heart', ['saved', 'favorites']), page('Playlists', 'playlists', 'playlists'), page('Library', 'library', 'library', ['albums', 'following']),
-    page('New releases', 'releases', 'bell'), page('Discover Mix', 'discover', 'sparkle'), page('Stats', 'stats', 'chart', ['history', 'top artists']), page('Timeline', 'timeline', 'clock'), page('Friends', 'friends', 'user'), page('Search', 'search', 'search'),
+    page('New releases', 'releases', 'bell'), page('Discover Mix', 'discover', 'sparkle'), page('Stats', 'stats', 'chart', ['history', 'top artists']), page('Timeline', 'timeline', 'clock'), page('History', 'history', 'history', ['song history', 'played', 'recently played']), page('Concerts', 'concerts', 'ticket', ['shows', 'gigs', 'tickets']), page('Top rated', 'rated', 'star', ['ratings', 'stars']), page('Friends', 'friends', 'user'),
+    ...(IS_APP ? [cmd('Smart playlists', 'wand', () => openSmartPl(), ['rules', 'auto playlist']), cmd('Import a playlist', 'import', () => openImportPl(), ['youtube', 'apple music']),
+      cmd('Listen together', 'together', () => openTogether(), ['friend', 'share', 'party']), cmd(CFG.ui.private ? 'Turn off private listening' : 'Private listening', 'eyeoff', () => setK('ui.private', !CFG.ui.private), ['incognito', 'private session'])] : []), page('Search', 'search', 'search'),
     ...(now ? [cmd(S.now.paused ? 'Play' : 'Pause', S.now.paused ? 'play' : 'pause', togglePlay), cmd('Next song', 'next', next, ['skip']), cmd('Previous song', 'prev', prev, ['back']),
       ...(S.lists[0] && $('#listSort') ? [cmd('Go to the playing song', 'target', jumpToPlaying, ['jump', 'current song'])] : []),
       cmd('Full screen', 'expand', openFull)] : []),
@@ -5247,6 +5413,9 @@ function lightShortcut(e) {
 function onKey(e) {
   lightShortcut(e);
   const tag = e.target?.tagName;
+  if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[0-5]$/.test(e.code) && S.now?.uri && /^spotify:track:/.test(S.now.uri) && !/INPUT|TEXTAREA|SELECT/.test(tag || '')) {
+    e.preventDefault(); const n = +e.code.slice(5); PLUS.rate(S.now, n); toast(n ? `Rated ${'★'.repeat(n)}` : 'Rating cleared'); pop($('#rateBtn')); return;
+  }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openQuick(); return; }
   if (e.key === 'Escape' && QUICK?.close()) return;
   if (e.key === 'Escape' && plDialogOpen()) { closePlDialog(); return; }
@@ -5295,6 +5464,12 @@ function bind() {
   $('#ampBtn').onclick = toggleAmp;
   $('#fullBtn').onclick = openFull;
   $('#deviceBtn').onclick = playHere;
+  $('#rateBtn').onclick = e => { e.stopPropagation(); if (S.now?.uri) PLUS.rateMenu(e, S.now, $('#rateBtn')); };
+  $('#outBtn').onclick = e => { e.stopPropagation(); PLUS.outMenu(e); };
+  $('#privMenuBtn').onclick = () => { $('#userMenu').classList.add('hidden'); setK('ui.private', !CFG.ui.private); };
+  $('#privPill').onclick = () => setK('ui.private', false);
+  $('#togetherMenuBtn').onclick = () => { $('#userMenu').classList.add('hidden'); openTogether(); };
+  $('#togetherPill').onclick = () => openTogether();
   $('#sleepBtn').onclick = sleepMenu;
   $('#muteBtn').onclick = () => { setVolume(S.volume > 0 ? 0 : S.lastVol || 0.5); volRing($('#muteBtn'), S.volume); };
 
@@ -5524,14 +5699,19 @@ function settingsHTML() {
         + sw('ui.closeToTray', 'Close to tray', 'Closing the window keeps Amplite playing in the system tray')
         + sw('ui.taskbar', 'Taskbar controls', 'Previous / play / next buttons on Amplite’s taskbar preview, and song progress on its taskbar icon')) : '')
       + grp('Playback', sw('ui.smartShuffle', 'Smart shuffle', 'The shuffle button on playlists spreads out songs by the same artist and plays what you heard in the last two days last')
-        + sw('ui.radio', 'Keep the music going', 'When a playlist or album ends, add similar songs to the queue (like Spotify’s autoplay)'))
+        + sw('ui.radio', 'Keep the music going', 'When a playlist or album ends, add similar songs to the queue (like Spotify’s autoplay)')
+        + (IS_APP ? sw('ui.radar', 'Release Radar playlist', 'Every Friday, a playlist in your Spotify with the newest songs from artists you follow and play most') : ''))
+      + (IS_APP ? grp('Privacy', sw('ui.private', 'Private listening', 'While it’s on, what you play stays out of your history and Stats, Last.fm and your Discord status. Also in the account menu. Spotify itself still keeps its own recently played list')) : '')
+      + grp('Blocked', `<div class="set-row"><div class="lbl">Artists and songs you never want to hear<small>They’re left out of shuffle, radio, mixes and the playlist maker, and skipped if something else plays one. Right-click a song to block it or its artist.</small></div></div><div id="blkBox"></div>`)
       + (IS_APP ? grp('Desktop lyrics', sw('ui.deskLyrics', 'Show lyrics on the desktop', 'A see-through, always-on-top strip with the current line of synced lyrics. Also in the lyrics panel and the tray menu')
         + sw('ui.dlLocked', 'Lock in place', 'Clicks go straight through to what’s underneath. Turn off to move or resize it')
         + seg('ui.dlSize', 'Text size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Huge']])
         + seg('ui.dlLook', 'Look', [['shadow', 'Text only'], ['pill', 'Dark backdrop']])
         + sw('ui.dlKaraoke', 'Karaoke fill', 'The line fills in with your accent color as it’s sung')
         + sw('ui.dlNext', 'Show the next line', 'Smaller, underneath')) : '')
-      + grp('Lyrics', rng('ui.lyrLate', 'Lyrics timing', -500, 1000, 50, ' ms', 'If the words come too early, move this right. Bluetooth headphones play a little late, so they often need 150 to 250'))
+      + grp('Lyrics', rng('ui.lyrLate', 'Lyrics timing', -500, 1000, 50, ' ms', 'If the words come too early, move this right. Bluetooth headphones play a little late, so they often need 150 to 250')
+        + (IS_APP ? sw('ui.transOn', 'Translate lyrics', 'A second line under each line, in your language. Songs already in it are left alone. Also the Translate button in the lyrics panel')
+          + `<div class="set-row"><div class="lbl">Translate into</div><div class="ctl"><select id="transTo">${transLangs()}</select></div></div>` : ''))
       + grp('Motion', sw('ui.tilt', '3D covers', 'Covers lean toward the mouse and catch the light')
         + sw('ui.pageMove', 'Moving pages', 'Pages slide in from where you’re heading, and cards arrive one after another'))
       + grp('Performance', sw('ui.lite', 'Lite mode', 'Turns off animations, blur and shadows to save CPU/GPU')
@@ -5572,6 +5752,10 @@ function settingsHTML() {
         + sw('audio.hideSpotify', 'Hide the Spotify window', 'When Amplite has to use the Spotify app, keep it invisible and close it when Amplite quits')
         + `<div class="set-row"><div class="lbl">Retry automatic detection<small>Forgets what was refused before and tries the built-in engine, then the web player, again</small></div><button class="btn ctl" id="engRetry">Retry</button></div>`)
       + grp('Equalizer', `<div class="eq-wrap">${eqHTML()}</div>`)
+      + grp('Between songs (built-in engine)',
+        rng('audio.fade', 'Crossfade', 0, 12, 1, ' s', 'The end of each song fades into the start of the next. Off: songs run straight into each other with no gap (gapless), as they always have')
+        + sw('audio.fadeAlbum', 'Not within an album', 'Songs from the same album play straight through, so live albums and albums with linked tracks stay seamless'))
+      + grp('Output (built-in engine)', `<div class="set-row"><div class="lbl">Play on<small>Your speakers, headphones or another output. Also the headphones button next to the volume. Changes right away, without stopping the music</small></div><div class="ctl"><select id="outSel"><option value="">Windows default</option></select></div></div>`)
       + grp('Quality (built-in engine)',
         seg('audio.bitrate', 'Streaming quality', [[320, 'Very high · 320'], [160, 'High · 160'], [96, 'Normal · 96']], 'Higher sounds better and uses more data. Very high needs Premium.', true)
         + sw('audio.normalise', 'Normalize volume', 'Keeps loudness consistent between songs'))
@@ -5581,6 +5765,10 @@ function settingsHTML() {
     connect: grp('Phone remote', sw('ui.remote', 'Control Amplite from your phone', 'Play/pause, skip, seek, volume and like from your phone’s browser, on the same Wi-Fi. No app needed')
         + `<div id="remoteBox"></div>`)
       + grp('Last.fm', `<div id="lfmBox"></div>`)
+      + (IS_APP ? grp('Concerts near you', `<div class="set-row"><div class="lbl">Where you are<small>A town or postcode. Amplite checks once a day for shows by the artists you play most and lets you know when one is announced nearby. Show dates come from Bandsintown</small></div>
+          <div class="ctl cc-loc"><input class="set-text" id="ccPlace" placeholder="Town, state" spellcheck="false" autocomplete="off" maxlength="80"><button class="btn ctl" id="ccSave">Save</button></div></div>
+          <div class="set-row"><div class="lbl">How far</div><div class="seg ctl" id="ccRadius">${[[40, '25 mi'], [80, '50 mi'], [160, '100 mi'], [320, '200 mi']].map(([v, t]) => `<button data-r="${v}">${t}</button>`).join('')}</div></div>
+          <div class="set-row"><div class="lbl">Tell me about new shows<small>A note in Amplite and a Windows notification</small></div><label class="switch ctl"><input type="checkbox" id="ccAlerts" aria-label="Concert alerts"></label></div>`) : '')
       + grp('Discord', sw('ui.discord', 'Show what you’re listening to', 'Your Discord profile shows “Listening to …” with the song, artist and cover while music plays')
         + `<div class="set-row"><div class="lbl">Discord application ID<small>Discord needs an app to show the status under. Create one named <b>Amplite</b> at <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers/applications</a> → <b>New Application</b>, then copy its <b>Application ID</b> here.</small></div>
           <div class="ctl"><input class="set-text" id="discordId" placeholder="Application ID" spellcheck="false" autocomplete="off" maxlength="22"></div></div>
@@ -5607,7 +5795,7 @@ function syncControls() {
   });
   $$('[data-val]', root).forEach(el => {
     const v = getK(el.dataset.val), u = el.dataset.unit;
-    el.textContent = u === '×' ? (+v).toFixed(2) + '×' : v + u;
+    el.textContent = u === '×' ? (+v).toFixed(2) + '×' : u === ' s' && !+v ? 'Off' : v + u;
   });
   $$('.skin', root).forEach(b => b.classList.toggle('on', b.dataset.skin === CFG.amp.skin));
   const cols = $('#ampColors'); if (cols) cols.hidden = CFG.amp.skin !== 'custom';
@@ -5622,6 +5810,32 @@ function syncControls() {
   }
   $$('.acc', root).forEach(b => b.classList.toggle('on', b.dataset.accent.toLowerCase() === (CFG.ui.accent || '').toLowerCase()));
   const pick = $('#accentPick'); if (pick) pick.value = CFG.ui.accent || '#7c9cff';
+  const tr = $('#transTo'); if (tr) tr.value = PLUS.transTarget();
+  const cc = CFG.ui.concerts || {};
+  if ($('#ccPlace') && document.activeElement !== $('#ccPlace')) $('#ccPlace').value = cc.place || '';
+  $$('#ccRadius button').forEach(b => b.classList.toggle('on', +b.dataset.r === (cc.radius || 80)));
+  if ($('#ccAlerts')) $('#ccAlerts').checked = cc.alerts !== false;
+}
+// The languages lyrics can be translated into, named in your own language.
+const TRANS_LANGS = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'sv', 'pl', 'tr', 'ru', 'uk', 'ar', 'hi', 'ja', 'ko', 'zh', 'id', 'vi', 'th', 'el', 'he', 'cs', 'ro', 'hu', 'fi', 'da', 'no'];
+const transLangs = () => TRANS_LANGS.map(c => [c, langName(c)]).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join('');
+async function fillOutputs() {
+  const sel = $('#outSel'); if (!sel || !IS_APP) return;
+  const r = await window.amplite.engineDevices().catch(() => null), cur = CFG.audio.device || '';
+  const list = [...new Set([...(r?.devices || []), ...(cur ? [cur] : [])])];
+  sel.innerHTML = `<option value="">Windows default${r?.def ? ` (${esc(r.def)})` : ''}</option>` + list.map(n => `<option value="${esc(n)}">${esc(n)}${r?.devices?.includes(n) ? '' : ' (not connected)'}</option>`).join('');
+  sel.value = cur;
+}
+async function saveConcertPlace() {
+  const q = $('#ccPlace')?.value.trim() || '', cc = { radius: 80, alerts: true, ...(CFG.ui.concerts || {}) };
+  if (!q) { setK('ui.concerts', { ...cc, place: '', lat: null, lon: null }); return toast('Location cleared'); }
+  const b = $('#ccSave'); if (b) b.disabled = true;
+  const r = await window.amplite.extras('geocode', { q }).catch(() => null);
+  if (b) b.disabled = false;
+  if (!r?.ok) return toast(r?.error || 'Couldn’t find that place.');
+  setK('ui.concerts', { ...cc, place: r.place.name, lat: r.place.lat, lon: r.place.lon, checkedAt: 0 });
+  toast(`Concerts near ${r.place.name}`, { label: 'Look now', run: () => { closeSettings(); navigate('concerts'); } });
+  CONCERTS?.reset();
 }
 
 function previewAmp(on) {
@@ -5729,7 +5943,7 @@ function showTab(tab) {
   $$('.set-pane').forEach(p => p.classList.toggle('active', p.dataset.pane === tab));
   previewAmp(tab === 'amp');
   if (tab === 'about') showMem(); else clearTimeout(memT);
-  if (tab === 'audio') { renderEngine(); requestAnimationFrame(() => eqRise($('.set-pane[data-pane="audio"] .eq-wrap'))); }
+  if (tab === 'audio') { renderEngine(); fillOutputs(); requestAnimationFrame(() => eqRise($('.set-pane[data-pane="audio"] .eq-wrap'))); }
   if (tab === 'connect') { renderRemote(); window.amplite.discordStatus().then(renderDiscord); }
 }
 
@@ -5742,6 +5956,8 @@ function openSettings(tab = 'general') {
     $('#setThemes').innerHTML = $('#themeList').innerHTML;
     renderLooks();
     bindSettings(panes);
+    if ($('#blkBox')) { $('#blkBox').innerHTML = PLUS.blocksHTML(); PLUS.bindBlocks($('#blkBox')); }
+    $('#ccPlace')?.addEventListener('keydown', e => { if (e.key === 'Enter') saveConcertPlace(); });
   }
   $('#settings').classList.remove('hidden');
   $('#themePanel').classList.add('hidden'); $('#userMenu').classList.add('hidden');
@@ -5759,6 +5975,9 @@ function bindSettings(root) {
   root.addEventListener('change', e => {
     const ns = e.target.closest('[data-nav-show]');
     if (ns) { const hid = new Set(CFG.ui.navHidden || []); ns.checked ? hid.delete(ns.dataset.navShow) : hid.add(ns.dataset.navShow); setK('ui.navHidden', [...hid]); return; }
+    if (e.target.id === 'transTo') { setK('ui.transTo', e.target.value); return; }
+    if (e.target.id === 'outSel') { setK('audio.device', e.target.value); toast(e.target.value ? `Playing on ${e.target.value}` : 'Playing on Windows’ default output'); return; }
+    if (e.target.id === 'ccAlerts') { setK('ui.concerts', { radius: 80, ...(CFG.ui.concerts || {}), alerts: e.target.checked }); return; }
     if (!e.target.closest('#taOn, #taRow')) return;
     const cur = { day: 'snow', night: 'midnight', dayAt: '07:00', nightAt: '19:00', ...(CFG.ui.themeAuto || {}) };
     const v = { ...cur, on: $('#taOn').checked, day: $('#taDay').value || cur.day, night: $('#taNight').value || cur.night, dayAt: $('#taDayAt').value || cur.dayAt, nightAt: $('#taNightAt').value || cur.nightAt };
@@ -5793,6 +6012,9 @@ function bindSettings(root) {
     if (e.target.closest('#crashCopy')) { window.amplite.crash('copy').then(ok => toast(ok ? 'Latest crash report copied.' : 'No crash reports yet.')); return; }
     if (e.target.closest('#aboutNew')) { closeSettings(); whatsNew(true); return; }
     if (e.target.closest('#lfmConnect')) { lastfmConnect(); return; }
+    if (e.target.closest('#ccSave')) { saveConcertPlace(); return; }
+    const rb = e.target.closest('#ccRadius button');
+    if (rb) { pill(rb.parentElement, 'button.on', () => { setK('ui.concerts', { alerts: true, ...(CFG.ui.concerts || {}), radius: +rb.dataset.r }); CONCERTS?.reset(); }); return; }
     if (e.target.closest('#remoteReset')) { window.amplite.remote('reset').then(renderRemote); return; }
     if (e.target.closest('#remoteCopy')) { navigator.clipboard.writeText($('#remoteUrl')?.textContent || '').then(() => copied($('#remoteCopy'))); return; }
     if (e.target.closest('#lfmDisconnect')) { window.amplite.lastfm('disconnect').then(r => renderLastfm(r.state)); return; }
@@ -5993,6 +6215,10 @@ async function boot() {
   applyLook(store.get('look', 'stock'), null, { save: false });
   bind();
   applyUI();
+  PLUS.initPlus({ S, CFG, setK, store, api, toast, esc, svg, img, navigate, addToPlaylist, refreshPlaylists: () => loadPlaylists(), sleep, skip: skipQuiet, queueDrop,
+    useEngine, IS_APP, onQueue: () => { if (D.tab === 'queue') setTimeout(renderQueue, 400); },
+    onRating: () => { PLUS.paintRateBtn(); const r = $('#infoRate'); if (r && S.now?.uri) r.innerHTML = PLUS.starsHTML(PLUS.ratingOf(S.now.uri)); for (const row of $$('.tracks .trow[data-uri]')) { const b = row.querySelector('.t-rate'); if (b) b.outerHTML = rateChip(row.dataset.uri); } },
+    onBlocks: () => { const b = $('#blkBox'); if (b) b.innerHTML = PLUS.blocksHTML(); for (const row of $$('.tracks .trow[data-uri]')) row.classList.toggle('blocked', PLUS.isBlocked(rowTrack(row))); } });
   applyAmp();
   syncVolume();
 
@@ -6039,6 +6265,13 @@ async function boot() {
   navigate('home');
   if (IS_APP) initEngine(); else initSDK();
   nrBadge(); nrSchedule(); dmSchedule();
+  if (IS_APP) {
+    // 1.46: concerts near you, smart playlists refreshing themselves, and amplite://listen links.
+    setTimeout(() => { if (CFG.ui.concerts?.lat || store.get('concerts:' + (S.me?.id || ''), null)) concertsMod().then(c => { c.badge(); c.schedule(); }); }, 25000);
+    if (store.get('smart', [])?.length) smartMod().then(m => m.schedule(smartCtx()));
+    window.amplite.onAppLink?.(l => openTogether(l));
+    window.amplite.startupLink?.().then(l => { if (l) setTimeout(() => openTogether(l), 1500); }).catch(() => {});
+  }
   setTimeout(() => whatsNew(), 2500);
   if (IS_APP && (await window.amplite.startupMode()) === 'amp') setTimeout(() => toggleAmp(), 600);
   poll();

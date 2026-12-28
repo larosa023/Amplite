@@ -71,6 +71,38 @@ class Engine {
     const g = Array.from({ length: 10 }, (_, i) => Number(gains[i]) || 0);
     try { fs.mkdirSync(path.dirname(this.eqFile), { recursive: true }); fs.writeFileSync(this.eqFile, `${enabled ? 1 : 0} ${Number(preamp) || 0} ${g.join(' ')}\n`); } catch (e) { this.log('eq write failed: ' + e.message); }
   }
+  get fadeFile() { return path.join(app.getPath('userData'), 'engine', 'fade.txt'); }
+  // Crossfade length in seconds (0 = off: songs still run straight into each other, gapless).
+  // The patched engine re-reads it every second (see amplite_fade.rs), so no restart is needed.
+  setFade(secs) {
+    const v = Math.max(0, Math.min(12, Number(secs) || 0));
+    try { fs.mkdirSync(path.dirname(this.fadeFile), { recursive: true }); writeInPlace(this.fadeFile, v.toFixed(1).padStart(4, '0') + '\n'); } catch (e) { this.log('fade write failed: ' + e.message); }
+  }
+  get deviceFile() { return path.join(app.getPath('userData'), 'engine', 'device.txt'); }
+  // Which speakers or headphones to play on ('' = Windows' default). The engine moves to it live.
+  setDevice(name) {
+    const v = String(name || '').replace(/[\r\n]/g, '').slice(0, 200);
+    this.device = v;
+    try { fs.mkdirSync(path.dirname(this.deviceFile), { recursive: true }); const tmp = this.deviceFile + '.tmp'; fs.writeFileSync(tmp, v + '\n'); fs.renameSync(tmp, this.deviceFile); } catch (e) { this.log('device write failed: ' + e.message); }
+  }
+  // The outputs Windows has right now, asked of a short-lived copy of the engine. Reused for 3 s.
+  listDevices() {
+    const bin = this.bin;
+    if (!bin) return Promise.resolve({ ok: false, devices: [] });
+    if (this.devList && Date.now() - this.devList.at < 3000) return this.devList.p;
+    const p = new Promise(res => execFile(bin, ['--backend', 'rodio', '--device', '?'], { windowsHide: true, timeout: 8000, maxBuffer: 1 << 20 }, (_e, out = '') => {
+      const lines = String(out).split(/\r?\n/), devices = []; let def = '', part = '';
+      for (const l of lines) {
+        if (/^Default Audio Device:/.test(l)) { part = 'def'; continue; }
+        if (/^Other Available Audio Devices:/.test(l)) { part = 'other'; continue; }
+        const m = l.match(/^  (\S.*)$/); if (!m || !part || /^\[/.test(m[1])) continue;
+        if (part === 'def' && !def) def = m[1].trim(); else if (part === 'other') devices.push(m[1].trim());
+      }
+      res({ ok: true, def, devices: [...new Set([def, ...devices].filter(Boolean))], current: this.device || '' });
+    }));
+    this.devList = { at: Date.now(), p };
+    return p;
+  }
   get hasLogin() { return fs.existsSync(path.join(this.cacheDir, 'credentials.json')); }
 
   set(state, detail = '') {
@@ -127,7 +159,7 @@ class Engine {
     this.keyFails = 0; this.keyRefused = false; this.format = null; this.junk = 0;
     this.set('starting', this.hasLogin ? 'Connecting…' : 'Waiting for one-time approval');
     this.setVolume(this.volume); // make sure the engine starts at the slider's level
-    const p = spawn(bin, args, { windowsHide: true, env: { ...process.env, RUST_LOG: 'info', AMPLITE_EQ_FILE: this.eqFile, AMPLITE_VOL_FILE: this.volFile } });
+    const p = spawn(bin, args, { windowsHide: true, env: { ...process.env, RUST_LOG: 'info', AMPLITE_EQ_FILE: this.eqFile, AMPLITE_VOL_FILE: this.volFile, AMPLITE_FADE_FILE: this.fadeFile, AMPLITE_DEVICE_FILE: this.deviceFile } });
     this.proc = p;
     this.log(`--- start ${new Date().toISOString()} · ${path.basename(bin)} ${args.filter(a => !a.includes(path.sep)).join(' ')}`);
     const onLine = line => {

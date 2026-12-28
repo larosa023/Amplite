@@ -61,6 +61,20 @@ A lightweight Spotify desktop app for Windows, with themes and a mini amp.
 - Plays music itself at **320 kbps** through a built-in audio engine, or acts as a remote for Spotify on your other devices.
 - Shortcuts: `Space` play/pause · `Ctrl+←/→` previous/next · `M` mini amp · `/` search · `Ctrl+B` sidebar · `Ctrl+,` settings · `Ctrl+1–9` pinned items · `Q` queue · `L` lyrics · `I` about this song · `F` full screen.
 
+- **Crossfade** (Settings → Audio): songs fade into each other for up to 12 seconds, except within an album. Off, they run together with no gap (gapless).
+- **Speakers or headphones**: the headphones button next to the volume (or Settings → Audio → Play on) moves the music to another output right away.
+- **Saved queue**: songs you queue come back after a restart; **Save as playlist** in the queue panel.
+- **Block songs and artists** from their right-click menu: never played in shuffle, radio, mixes or the playlist maker, and skipped if something else plays one (Settings → General lists them).
+- **Ratings**: one to five stars per song (the star in the player bar, the right-click menu, `Alt+1`–`5`). **Top rated** on the Playlists page, and sort any playlist by your rating.
+- **Lyrics translation**: the globe button in the lyrics panel adds your language under each line (Settings → General → Lyrics picks the language).
+- **Tempo and key**: BPM and key in About this song, and playlists sort by tempo or key (Camelot order). From Spotify where your app can still read them, otherwise ReccoBeats.
+- **Smart playlists** (Playlists → Smart playlist): rules like times played, last played, rating, genre, tempo, year or Liked Songs; a real Spotify playlist refreshed every day.
+- **Import** (Playlists → Import): a public YouTube, YouTube Music or Apple Music playlist, or a pasted list of songs, matched on Spotify.
+- **History** (sidebar): every song you've played, by day, with search and a date picker.
+- **Concerts near you** (sidebar): set your town in Settings → Connections; Amplite checks the artists you play most once a day (Bandsintown) and lets you know about new shows nearby.
+- **Release Radar**: every Friday, a playlist in your Spotify with the newest songs from the artists you follow and play most.
+- **Listen together** (account menu): share a code or an `amplite://listen/…` link, and a friend with Amplite hears the same song at the same moment. Only the song and position go between you, through ntfy.sh.
+- **Private listening** (account menu): keeps what you play out of your history, Last.fm and Discord.
 - **What's new**: after an update, a small card lists what changed (also in Settings → About).
 - **Diagnostics**: Settings → About → **Save diagnostics…** saves one file with versions, devices, recent errors and the engine log (no passwords or tokens) to send if something isn't working.
 
