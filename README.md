@@ -2,6 +2,9 @@
 
 A lightweight Spotify desktop app for Windows, with themes and a mini amp.
 
+<p align="center"><img src=".github/media/trailer.webp" width="100%" alt="Amplite in action: the Liquid Glass look, a song change, switching between the Spotlight, Vinyl, Halo and Nocturne looks, full screen with synced lyrics, Stats and the Mini Amp"></p>
+<p align="center"><sub>Songs, artists and covers in the preview are made up.</sub></p>
+
 - **Log in with your Spotify account**: no client secret is stored in the app.
 - **9 looks** (palette button, or Settings → General → Look): whole new designs for the app, each with its own fonts, shapes, sidebar, player and a signature section at the top of Home. **Amplite** (the classic look, where all the themes apply), **Nocturne** (dark and calm, glowing with the album's colors), **Mosaic** (tiles), **Spotlight** (cinematic, the album art fills the screen), **Wall** (a wall of your covers), **Rewind** (your day on a timeline), **Vinyl** (a turntable: the record spins and the arm drops when you press play), **Halo** (clean and bright, your song in a ring of light) and **Liquid Glass** (thick clear glass floating over a wash of the album's colors). The Mini Amp dresses to match.
 - **21 themes**: Midnight, Spotify, Classic Amp, Nord, Dracula, Sakura, Ocean, Paper, **AMOLED Black**, AMOLED Red, AMOLED Pink, Catppuccin, Tokyo Night, Rosé Pine, Gruvbox, Solarized, Monokai, Forest, Sunset, Snow (light), plus **Neon Drive**, which changes the whole feel (80s neon sunset and grid).
