@@ -127,7 +127,7 @@ index 0000000..292d97d
 +}
 diff --git a/playback/src/amplite_fade.rs b/playback/src/amplite_fade.rs
 new file mode 100644
-index 0000000..3528e2e
+index 0000000..f8c76ae
 --- /dev/null
 +++ b/playback/src/amplite_fade.rs
 @@ -0,0 +1,153 @@
@@ -151,7 +151,7 @@ index 0000000..3528e2e
 +    last_check: Option<Instant>,
 +    secs: f64,
 +    capturing: Option<u64>, // play request whose end is being kept back
-+    tail: Vec<f64>,         // interleaved stereo samples, ready to mix
++    tail: Vec<f32>,         // interleaved stereo samples, ready to mix (f32: half the memory)
 +    mixed: usize,           // samples of the tail already mixed
 +}
 +
@@ -192,7 +192,7 @@ index 0000000..3528e2e
 +    pub fn keep(&mut self, data: &[f64]) {
 +        let cap = (MAX_SECS as usize + 1) * RATE * 2;
 +        let room = cap.saturating_sub(self.tail.len());
-+        self.tail.extend_from_slice(&data[..data.len().min(room)]);
++        self.tail.extend(data[..data.len().min(room)].iter().map(|&x| x as f32));
 +    }
 +
 +    /// The ending song reached its end: what was kept is mixed into what plays next.
@@ -211,7 +211,7 @@ index 0000000..3528e2e
 +            let t = ((self.mixed / 2) as f64 / frames).min(1.0);
 +            // Equal power, so the loudness doesn't dip in the middle.
 +            let (fade_in, fade_out) = ((t * std::f64::consts::FRAC_PI_2).sin(), (t * std::f64::consts::FRAC_PI_2).cos());
-+            *s = *s * fade_in + self.tail[self.mixed] * fade_out;
++            *s = *s * fade_in + self.tail[self.mixed] as f64 * fade_out;
 +            self.mixed += 1;
 +        }
 +        if self.mixed >= self.tail.len() { self.clear(); }
@@ -221,7 +221,7 @@ index 0000000..3528e2e
 +    pub fn flush(&mut self) -> Option<Vec<f64>> {
 +        self.capturing = None;
 +        if self.mixed >= self.tail.len() { self.clear(); return None; }
-+        let rest = self.tail.split_off(self.mixed);
++        let rest = self.tail[self.mixed..].iter().map(|&x| x as f64).collect();
 +        self.clear();
 +        Some(rest)
 +    }
