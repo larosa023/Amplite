@@ -194,7 +194,7 @@ export function heading(d) { dir = d; dirAt = Date.now(); document.documentEleme
 const way = () => { if (dir < 0 && Date.now() - dirAt > 8000) heading(1); return dir; }; // a song that ends by itself goes forward
 heading(1);
 // Returns false when it won't animate, so the caller can use its plain fade.
-export function slideArt(img, src, dist = 40) {
+export function slideArt(img, src, dist = 40, blend = 0) {
   if (img._to === src) return true;
   img._to = null;
   if (calm() || !src || !img.getAttribute('src') || !img.offsetWidth) return false;
@@ -204,6 +204,11 @@ export function slideArt(img, src, dist = 40) {
     const old = img.cloneNode(); old.removeAttribute('id'); old.removeAttribute('data-np'); old.className += ' mo-old';
     Object.assign(old.style, { position: 'absolute', left: img.offsetLeft + 'px', top: img.offsetTop + 'px', width: img.offsetWidth + 'px', height: img.offsetHeight + 'px', opacity: 1, pointerEvents: 'none' });
     img.after(old); img.setAttribute('src', src);
+    if (blend > 0) { // crossfade: the old cover melts into the new one over the same seconds the songs fade together
+      old.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], { duration: blend, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => old.remove();
+      img.animate([{ transform: 'scale(1.03)' }, { transform: 'none' }], { duration: blend, easing: 'ease-out' });
+      return;
+    }
     const o = { duration: 420, easing: 'cubic-bezier(.3,0,.1,1)' }, full = dist >= 100, end = full ? 1 : 0;
     old.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-d * dist}%)`, opacity: end }], { ...o, fill: 'forwards' }).onfinish = () => old.remove();
     img.animate([{ transform: `translateX(${d * dist}%)`, opacity: end }, { transform: 'none', opacity: 1 }], o);
@@ -825,4 +830,43 @@ export function tileFlip(tile, then) {
     setTimeout(go, 380);
   }, 150);
   setTimeout(go, 1000);
+}
+
+/* ---- sixth batch ---- */
+// Private listening: a soft dark wipe passes across the player bar (left to right when it turns on, back when it turns off).
+export function veil(el, on) {
+  if (!el?.offsetWidth || calm(el)) return;
+  const r = el.getBoundingClientRect(), v = document.createElement('i'); v.className = 'mo-veil'; v.setAttribute('aria-hidden', 'true');
+  Object.assign(v.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: getComputedStyle(el).borderRadius });
+  v.innerHTML = '<b></b>'; document.body.append(v);
+  const d = on ? 1 : -1;
+  v.firstChild.animate([{ transform: `translateX(${-d * 105}%)` }, { transform: 'none', offset: .5 }, { transform: `translateX(${d * 105}%)` }], { duration: 900, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'both' }).onfinish = () => v.remove();
+  setTimeout(() => v.remove(), 1500);
+}
+// A check that draws itself (the path needs pathLength="1").
+export function drawCheck(path, delay = 0) {
+  if (!path || calm()) return;
+  path.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 300, delay, easing: 'ease-out', fill: 'backwards' });
+  const host = path.closest('svg'); if (host) host.animate([{ transform: 'scale(.4)' }, { transform: 'scale(1.25)', offset: .6 }, { transform: 'none' }], { duration: 360, delay, easing: 'ease-out', fill: 'backwards' });
+}
+// Concerts: a newly announced show springs up like a ticket.
+export function ticketIn(els) {
+  if (calm()) return;
+  [...els].slice(0, 6).forEach((el, i) => el.animate([
+    { transform: 'translateY(26px) rotate(-4deg) scale(.92)', opacity: 0 },
+    { transform: 'rotate(-1.2deg)', opacity: 1, offset: .65 },
+    { transform: 'none', opacity: 1 },
+  ], { duration: 640, delay: 120 + i * 90, easing: POP, fill: 'backwards' }));
+}
+// Blocking: a line draws through the song's name before it dims.
+export function strikeOut(row, then) {
+  const name = row?.querySelector('.tname'), txt = name?.firstChild;
+  if (!name?.offsetWidth || !txt || calm(row)) return then();
+  const rg = document.createRange(); rg.selectNodeContents(name);
+  const t = rg.getBoundingClientRect(), n = name.getBoundingClientRect(), rr = row.getBoundingClientRect();
+  const s = document.createElement('i'); s.className = 'mo-strike'; s.setAttribute('aria-hidden', 'true');
+  Object.assign(s.style, { left: n.left - rr.left - 2 + 'px', top: n.top - rr.top + n.height * .54 + 'px', width: Math.min(t.width, n.width) + 4 + 'px' });
+  row.append(s);
+  s.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'both' });
+  setTimeout(() => { then(); s.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }).onfinish = () => s.remove(); }, 340);
 }

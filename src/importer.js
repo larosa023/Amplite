@@ -1,4 +1,5 @@
-import { stagger, dropIn, pop, calm } from './motion.js';
+import { stagger, dropIn, pop, calm, drawCheck } from './motion.js';
+const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12l5 5 9-10"/></svg>';
 const rise = el => { if (!calm() && el) el.animate([{ transform: 'translateY(16px) scale(.98)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
 // Import a playlist from YouTube (or YouTube Music) or Apple Music, or from a pasted list of songs.
 // Each song is looked up on Spotify; the ones it can't be sure of are marked so you can check them,
@@ -50,7 +51,7 @@ function rowHTML(s, i) {
   if (f === undefined) return `<div class="im-row wait" data-im="${i}"><span class="im-from"><b>${esc(s.title)}</b><small>${esc(s.artist || '')}</small></span><span class="im-arrow">${svg('right')}</span><span class="im-to muted">Looking…</span></div>`;
   if (!f) return `<div class="im-row miss" data-im="${i}"><span class="im-from"><b>${esc(s.title)}</b><small>${esc(s.artist || '')}</small></span><span class="im-arrow">${svg('right')}</span><span class="im-to muted">Not on Spotify</span></div>`;
   const sure = f.sc >= 0.75;
-  return `<label class="im-row ${sure ? 'ok' : 'check'}" data-im="${i}"><span class="im-from"><b>${esc(s.title)}</b><small>${esc(s.artist || '')}</small></span><span class="im-arrow">${svg('right')}</span>
+  return `<label class="im-row ${sure ? 'ok' : 'check'}" data-im="${i}"><span class="im-from"><b>${esc(s.title)}</b><small>${esc(s.artist || '')}</small></span>${sure ? `<span class="im-arrow im-ok" title="Found">${TICK}</span>` : `<span class="im-arrow">${svg('right')}</span>`}
     <span class="im-to">${f.t.album?.image ? `<img src="${esc(f.t.album.image)}" alt="" loading="lazy">` : ''}<span><b>${esc(f.t.name)}</b><small>${esc(f.t.artists.map(a => a.name).join(', '))}</small></span>${sure ? '' : '<em class="im-chk">Check</em>'}</span>
     <input type="checkbox" ${f.off ? '' : 'checked'} data-im-on="${i}" aria-label="Include"></label>`;
 }
@@ -77,7 +78,7 @@ async function run(box) {
       const j = i++;
       try { M.found[j] = await match(M.songs[j]); } catch { stop = true; M.found[j] = null; X.toast('Spotify asked Amplite to slow down. The rest can be matched in a minute: press Match again.'); }
       if (my !== M.run) return;
-      const el = list.querySelector(`[data-im="${j}"]`); if (el) { el.outerHTML = rowHTML(M.songs[j], j); const n = list.querySelector(`[data-im="${j}"]`); if (n && M.found[j]) pop(n.querySelector('.im-to img')); }
+      const el = list.querySelector(`[data-im="${j}"]`); if (el) { el.outerHTML = rowHTML(M.songs[j], j); const n = list.querySelector(`[data-im="${j}"]`); if (n && M.found[j]) { pop(n.querySelector('.im-to img')); drawCheck(n.querySelector('.im-ok path'), 120); } }
       paintProgress(box);
     }
   };

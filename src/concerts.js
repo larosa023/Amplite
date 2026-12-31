@@ -1,4 +1,4 @@
-import { stagger, bump, bellRing } from './motion.js';
+import { stagger, bump, bellRing, ticketIn } from './motion.js';
 // Concerts near you: once a day, the upcoming shows of the artists you play most (Bandsintown),
 // within the distance you picked of the place you set in Settings → Connections. New shows get a note
 // and a Windows notification; the Concerts page lists them all by date.
@@ -103,7 +103,7 @@ export function makeConcerts(X) {
         ${checking && !d.shows.length ? '<div class="grid">' + '<div class="skel"></div>'.repeat(4) + '</div>' : ''}</div>`;
       el.querySelector('#ccSettings').onclick = () => X.openSettings('connect');
       const rb = el.querySelector('#ccRefresh'); if (rb) { rb.disabled = checking; rb.onclick = async () => { paint(get(), true); paint(await check(true) || get(), false); }; }
-      if (!checking) stagger(el.querySelectorAll('.cc-show'), { dy: 18, step: 50, max: 900 });
+      if (!checking) { stagger(el.querySelectorAll('.cc-show:not(.new)'), { dy: 18, step: 50, max: 900 }); ticketIn(el.querySelectorAll('.cc-show.new')); }
     };
     const d = get();
     const stale = Date.now() - d.at > 20 * 3600e3 || d.place !== c.place;

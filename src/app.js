@@ -1,6 +1,6 @@
 import { glassDrop } from './glassdrop.js';
 import * as PLUS from './plus.js';
-import { stagger, pop, bellRing, followFill, heartFly, menuGrow, rowShine, shuffleCross, skipSlide, tileFlip, ampDock, BARS, calm, binDrop, dropIn, flapFlip, keyLight, seekBubble, skinFlicker, vizSwitch, volRing, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
+import { strikeOut, stagger, pop, bellRing, followFill, heartFly, menuGrow, rowShine, shuffleCross, skipSlide, tileFlip, ampDock, BARS, calm, binDrop, dropIn, flapFlip, keyLight, seekBubble, skinFlicker, vizSwitch, volRing, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -482,7 +482,7 @@ function activate() {
 // Poll /me/player so Amplite also works as a remote for your phone / desktop app.
 // Every user action bumps this; a status check that started before the action is thrown away,
 // and for a moment afterwards what the user just did wins over Spotify's (slightly laggy) report.
-function acted(opt = {}) { S.actSeq = (S.actSeq || 0) + 1; S.opt = { ...opt, until: Date.now() + 1500 }; }
+function acted(opt = {}) { S.actSeq = (S.actSeq || 0) + 1; S.actAt = Date.now(); S.opt = { ...opt, until: Date.now() + 1500 }; }
 async function poll() {
   const seq = S.actSeq || 0, mine = S.pollIssued = (S.pollIssued || 0) + 1;
   try {
@@ -1214,7 +1214,9 @@ function updatePlayerUI() {
   const art = $('#npArt');
   if ((n?.album?.image || '') !== art.getAttribute('src')) {
     // the cover slides over (or fades in) once the new image has loaded
-    if (!slideArt(art, n?.album?.image || '')) {
+    // With crossfade on, a song that ran into the next one by itself blends its cover over the fade.
+    const blend = n && Date.now() - Math.max(S.userSkipAt || 0, S.actAt || 0) > 4000 ? Math.min(12, PLUS.fadeSecs()) * 1000 : 0;
+    if (!slideArt(art, n?.album?.image || '', 40, blend)) {
       art.classList.add('np-art-out');
       art.onload = art.onerror = () => art.classList.remove('np-art-out');
       art.setAttribute('src', n?.album?.image || '');
@@ -6222,7 +6224,14 @@ async function boot() {
   PLUS.initPlus({ S, CFG, setK, store, api, toast, esc, svg, img, navigate, addToPlaylist, refreshPlaylists: () => loadPlaylists(), sleep, skip: skipQuiet, queueDrop,
     useEngine, IS_APP, onQueue: () => { if (D.tab === 'queue') setTimeout(renderQueue, 400); },
     onRating: () => { PLUS.paintRateBtn(); const r = $('#infoRate'); if (r && S.now?.uri) r.innerHTML = PLUS.starsHTML(PLUS.ratingOf(S.now.uri)); for (const row of $$('.tracks .trow[data-uri]')) { const b = row.querySelector('.t-rate'); if (b) b.outerHTML = rateChip(row.dataset.uri); } },
-    onBlocks: () => { const b = $('#blkBox'); if (b) b.innerHTML = PLUS.blocksHTML(); for (const row of $$('.tracks .trow[data-uri]')) row.classList.toggle('blocked', PLUS.isBlocked(rowTrack(row))); } });
+    onBlocks: () => {
+      const b = $('#blkBox'); if (b) b.innerHTML = PLUS.blocksHTML();
+      for (const row of $$('.tracks .trow[data-uri]')) {
+        const on = PLUS.isBlocked(rowTrack(row));
+        if (on && !row.classList.contains('blocked')) strikeOut(row, () => row.classList.toggle('blocked', PLUS.isBlocked(rowTrack(row))));
+        else row.classList.toggle('blocked', on);
+      }
+    } });
   applyAmp();
   syncVolume();
 

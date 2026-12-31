@@ -2,6 +2,12 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.47.0': [
+    ['Motion for the new things in 1.46. With crossfade on, the old cover in the player melts into the new one over the same seconds the songs fade together'],
+    ['Rating a song lights its stars up one after another, and the star in the player bar fills last. Turning private listening on or off sends a soft dark wipe across the player bar'],
+    ['The translated line in the lyrics eases into place under the line being sung. Songs found while importing a playlist get a check that draws itself'],
+    ['New concerts near you spring up like tickets on the Concerts page, and blocking a song draws a line through its name before it dims'],
+  ],
   '1.46.0': [
     ['Crossfade: in Settings → Audio, songs can fade into each other for up to 12 seconds. Songs from the same album still play straight through, and with it off they run together with no gap, as before'],
     ['Pick your speakers or headphones from the new headphones button next to the volume. The music moves over right away, without stopping'],

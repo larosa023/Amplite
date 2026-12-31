@@ -9,7 +9,7 @@
 //   Tempo and key: looked up when you ask for them, and remembered.
 // The bigger pages (song history, top rated, smart playlists, import, concerts, listen together)
 // are their own files and load only when opened.
-import { pop, stagger, bump, menuGrow, calm } from './motion.js';
+import { pop, stagger, bump, menuGrow, calm, veil } from './motion.js';
 
 let C = null; // what app.js hands over (see initPlus)
 const $ = (s, r = document) => r.querySelector(s);
@@ -89,6 +89,7 @@ export function rate(t, stars) {
   else r[t.uri] = [stars, t.name || '', names(t).join(', '), t.album?.image || '', t.album?.id || '', t.artists?.[0]?.id || '', Date.now()];
   C.store.set('ratings', r);
   C.onRating?.(t.uri, stars);
+  if (stars && C.S.now?.uri === t.uri) setTimeout(() => pop($('#rateBtn')), calm() ? 0 : stars * 70 + 60); // the player's star fills last
 }
 export const rated = () => Object.entries(ratings()).map(([uri, v]) => ({ uri, stars: v[0], name: v[1], artist: v[2], image: v[3], albumId: v[4], artistId: v[5], at: v[6] }));
 export const starsHTML = (n, cls = '') => `<span class="stars ${cls}" data-stars="${n}">${[1, 2, 3, 4, 5].map(i => `<button class="star-b${i <= n ? ' on' : ''}" data-star="${i}" title="${i} star${i > 1 ? 's' : ''}">${C.svg('star')}</button>`).join('')}</span>`;
@@ -115,8 +116,9 @@ function bindRateMenu(m) {
   m.addEventListener('click', e => {
     const b = e.target.closest('[data-star]'); if (!b) return;
     const n = +b.dataset.star, t = m._t; rate(t, n);
-    m.querySelectorAll('.star-b').forEach((x, i) => { x.classList.toggle('on', i < n); if (i < n) pop(x); });
-    setTimeout(() => m.classList.add('hidden'), n ? 260 : 0);
+    // the stars light up one after another, up to your rating
+    m.querySelectorAll('.star-b').forEach((x, i) => { x.classList.remove('on'); if (i < n) setTimeout(() => { x.classList.add('on'); pop(x); }, calm() ? 0 : i * 70); });
+    setTimeout(() => m.classList.add('hidden'), n ? (calm() ? 260 : n * 70 + 260) : 0);
     C.toast(n ? `Rated ${'★'.repeat(n)}` : 'Rating cleared');
   });
   ['click', 'blur', 'resize'].forEach(ev => window.addEventListener(ev, x => { if (x !== m._from && !m.contains(x.target)) m.classList.add('hidden'); }));
@@ -139,7 +141,7 @@ export function applyPrivate(say) {
   document.documentElement.classList.toggle('private', on);
   if (C.IS_APP) window.amplite.setPrefs({ private: on });
   const m = $('#privMenuBtn'); if (m) { m.classList.toggle('on', on); m.querySelector('span').textContent = on ? 'Private listening: on' : 'Private listening'; }
-  if (say) { C.toast(on ? 'Private listening is on. What you play stays out of your history, Last.fm and Discord.' : 'Private listening is off'); bump($('#privPill')); }
+  if (say) { C.toast(on ? 'Private listening is on. What you play stays out of your history, Last.fm and Discord.' : 'Private listening is off'); bump($('#privPill')); veil($('.player'), on); }
 }
 
 /* ---------------- saved queue ---------------- */
@@ -194,6 +196,7 @@ export async function saveQueueAsPlaylist() {
 
 /* ---------------- crossfade and output ---------------- */
 let fadeNow = -1;
+export const fadeSecs = () => (fadeNow > 0 ? fadeNow : 0);
 function setFade(v) { if (!C.IS_APP || v === fadeNow) return; fadeNow = v; window.amplite.engineFade(v); }
 export function applyAudioPlus() {
   if (!C.IS_APP) return;

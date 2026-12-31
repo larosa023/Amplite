@@ -2272,3 +2272,16 @@ html.private .priv-pill::before { content:''; width:7px; height:7px; border-radi
 html[data-look="glass"] .hs-day > header { background:linear-gradient(180deg, #ffffff14, #ffffff05), color-mix(in srgb, var(--panel) 38%, transparent); -webkit-backdrop-filter:blur(16px) saturate(1.5); backdrop-filter:blur(16px) saturate(1.5); border:1px solid var(--gl-line, #ffffff24); border-radius:14px; }
 html[data-look="glass"] :is(.cc-show, .sp-item, .sp-rule, .blk-row, .lt-card) { background:linear-gradient(180deg, #ffffff12, #ffffff04), color-mix(in srgb, var(--panel) 30%, transparent); border:1px solid var(--gl-line, #ffffff24); }
 .lite .hs-day > header { backdrop-filter:none; -webkit-backdrop-filter:none; }
+
+/* ---- sixth batch (motion.js) ---- */
+.mo-veil { position:fixed; z-index:60; pointer-events:none; overflow:hidden; }
+.mo-veil b { position:absolute; inset:0; background:linear-gradient(90deg, transparent, #0008 30%, #0008 70%, transparent); }
+.mo-strike { position:absolute; height:2px; margin-top:-1px; border-radius:1px; background:currentColor; color:var(--text); transform-origin:left; pointer-events:none; }
+.im-arrow.im-ok { color:var(--accent); }
+.im-arrow.im-ok svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+.im-arrow.im-ok path { stroke-dasharray:1; }
+/* lyrics translation: the sung line's translation eases in under it */
+.lyrics p.tr { transition:color .4s ease, transform .45s cubic-bezier(.2,.8,.2,1); transform:translateY(-4px); }
+.lyrics p.on + p.tr { transform:none; }
+html.lite .lyrics p.tr { transition:none; }
+@media (prefers-reduced-motion: reduce) { .lyrics p.tr { transition:none; } }
