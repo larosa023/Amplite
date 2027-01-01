@@ -1,6 +1,6 @@
 import { glassDrop } from './glassdrop.js';
 import * as PLUS from './plus.js';
-import { strikeOut, stagger, pop, bellRing, followFill, heartFly, menuGrow, rowShine, shuffleCross, skipSlide, tileFlip, ampDock, BARS, calm, binDrop, dropIn, flapFlip, keyLight, seekBubble, skinFlicker, vizSwitch, volRing, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
+import { navArrive, strikeOut, stagger, pop, bellRing, followFill, heartFly, menuGrow, rowShine, shuffleCross, skipSlide, tileFlip, ampDock, BARS, calm, binDrop, dropIn, flapFlip, keyLight, seekBubble, skinFlicker, vizSwitch, volRing, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
 // Pure ES modules, no build step. Auth uses PKCE, so only the public Client ID lives here.
@@ -22,6 +22,7 @@ const SCOPES = [
   'playlist-modify-public', 'playlist-modify-private',
   'user-top-read', 'user-read-recently-played',
   'user-follow-read', 'user-follow-modify', 'ugc-image-upload',
+  'user-read-playback-position', // where you stopped in a podcast episode (Podcasts, when switched on)
 ].join(' ');
 
 const THEMES = [
@@ -66,7 +67,7 @@ const AMP_DEFAULTS = {
   scroll: 'normal', time: 'elapsed', opacity: 100, onTop: true, snap: true, corner: 'none', eqOpen: false, plOpen: false, lyricLine: false,
 };
 const EQ_DEFAULTS = { enabled: false, preamp: 0, auto: true, preset: 'flat', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
-const DEFAULTS = { ui: { sideMin: false, lite: false, accent: '', closeToTray: true, startup: 'off', hwAccel: true, taskbar: true, discord: false, discordAppId: '', smartShuffle: true, radio: true, remote: false, deskLyrics: false, dlLocked: false, dlSize: 'm', dlLook: 'shadow', dlNext: true, lyrLate: 0, dlKaraoke: true, wavy: true, barStyle: 'wave', tilt: true, pageMove: true, fsViz: 'off', private: false, transOn: false, transTo: '', concerts: null, radar: true }, eq: EQ_DEFAULTS, amp: AMP_DEFAULTS, audio: { bitrate: 320, normalise: false, source: 'auto', hideSpotify: true, fade: 0, fadeAlbum: true, device: '' } };
+const DEFAULTS = { ui: { sideMin: false, lite: false, accent: '', closeToTray: true, startup: 'off', hwAccel: true, taskbar: false, podcasts: false, videos: false, fsVideo: true, discord: false, discordAppId: '', smartShuffle: true, radio: true, remote: false, deskLyrics: false, dlLocked: false, dlSize: 'm', dlLook: 'shadow', dlNext: true, lyrLate: 0, dlKaraoke: true, wavy: true, barStyle: 'wave', tilt: true, pageMove: true, fsViz: 'off', private: false, transOn: false, transTo: '', concerts: null, radar: true }, eq: EQ_DEFAULTS, amp: AMP_DEFAULTS, audio: { bitrate: 320, normalise: false, source: 'auto', hideSpotify: true, fade: 0, fadeAlbum: true, device: '' } };
 const BAR_STYLES = [['wave', 'Wave'], ['classic', 'Classic'], ['pill', 'Pill'], ['rail', 'Rail'], ['thin', 'Thin'], ['knob', 'Knob'], ['bars', 'Bars'], ['segments', 'Blocks'], ['dots', 'Dots'], ['dashes', 'Dashes'], ['gradient', 'Gradient'], ['neon', 'Neon'], ['glow', 'Glow'], ['shimmer', 'Shimmer'], ['flow', 'Flow']]; // progress bar styles, Settings → General → Motion
 const clone = o => JSON.parse(JSON.stringify(o));
 const CFG = (() => {
@@ -74,6 +75,9 @@ const CFG = (() => {
   for (const k of Object.keys(c)) Object.assign(c[k], saved[k] || {});
   c.amp.colors = { ...AMP_DEFAULTS.colors, ...(saved.amp?.colors || {}) };
   c.eq.gains = Array.isArray(saved.eq?.gains) && saved.eq.gains.length === 10 ? saved.eq.gains : [...EQ_DEFAULTS.gains];
+  // 1.48: the taskbar buttons, podcasts and music videos are extras you switch on yourself. The taskbar
+  // buttons used to be on for everyone, so they're turned off once, with the update.
+  if (!store.get('optIn148')) { c.ui.taskbar = false; c.ui.podcasts = false; c.ui.videos = false; store.set('optIn148', 1); store.set('cfg', c); }
   return c;
 })();
 const getK = k => k.split('.').reduce((o, p) => o?.[p], CFG);
@@ -89,6 +93,7 @@ function setK(k, v) {
   else if (/^audio\.(fade|device)/.test(k)) PLUS.applyAudioPlus();
   else if (k.startsWith('audio.')) applyAudio();
   if (k === 'ui.private') PLUS.applyPrivate(true);
+  if (k === 'ui.videos') { if (!v) { FS.video?.destroy(); FS.video = null; $('#fsVidBtn')?.setAttribute('hidden', ''); } else if (FS.open) fsVideo(); }
   if (k === 'ui.transOn' || k === 'ui.transTo') { TRANS.cache = null; if (D.tab === 'lyrics') renderLyrics(); }
   syncControls();
 }
@@ -98,6 +103,9 @@ const ICONS = {
   ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
   output: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/>',
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.5 3.5 5.3 3.5 8.5s-1.1 6-3.5 8.5c-2.4-2.5-3.5-5.3-3.5-8.5s1.1-6 3.5-8.5z"/>',
+  podcast: '<circle cx="12" cy="10" r="2.6"/><path d="M12 12.6V21M7.6 14.8a6.2 6.2 0 1 1 8.8 0M4.9 17.4a10 10 0 1 1 14.2 0"/>',
+  video: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M10.2 9.3v5.4l4.6-2.7z"/>',
+  sample: '<path d="M4 7h7a3 3 0 0 1 3 3v4a3 3 0 0 0 3 3h3M17 14l3 3-3 3"/><circle cx="4" cy="7" r="1.6"/>',
   tempo: '<path d="M9 3.5h6l3.5 17h-13z"/><path d="M12 15l4.5-8"/>',
   eyeoff: '<path d="M3 3l18 18M10.6 6.1A9.7 9.7 0 0 1 12 6c5 0 8.5 4.5 9.5 6a16 16 0 0 1-3 3.4M6.6 6.6A16 16 0 0 0 2.5 12c1 1.5 4.5 6 9.5 6 1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   together: '<circle cx="8.5" cy="9" r="3.2"/><circle cx="16.5" cy="10" r="2.6"/><path d="M3 19c.6-3 2.8-4.6 5.5-4.6S13.4 16 14 19M14.6 14.6c2.6-.4 5.6.7 6.4 4.4"/>',
@@ -486,7 +494,7 @@ function acted(opt = {}) { S.actSeq = (S.actSeq || 0) + 1; S.actAt = Date.now();
 async function poll() {
   const seq = S.actSeq || 0, mine = S.pollIssued = (S.pollIssued || 0) + 1;
   try {
-    const d = await api('/me/player');
+    const d = await api('/me/player', { query: { additional_types: 'episode' } });
     S.pollFails = 0; S.pollOkAt = Date.now();
     if ((S.actSeq || 0) !== seq) return; // stale: the user did something while this was in flight
     if (mine < (S.pollApplied || 0)) return; // an older check finished after a newer one
@@ -501,8 +509,9 @@ async function poll() {
     const t = d.item;
     S.now = {
       source: 'remote', device: d.device?.name || 'another device', deviceId: d.device?.id || null, uri: t.uri, id: t.id, name: t.name,
-      artists: (t.artists || []).map(a => ({ name: a.name, id: a.id })),
-      album: { name: t.album?.name, id: t.album?.id, image: img(t.album?.images || t.images, 300) },
+      artists: t.artists ? t.artists.map(a => ({ name: a.name, id: a.id })) : t.show ? [{ name: t.show.name, id: null }] : [],
+      album: { name: t.album?.name || t.show?.name, id: t.album?.id, image: img(t.album?.images || t.images || t.show?.images, 300) },
+      ...(t.type === 'episode' ? { episode: true, show: t.show?.id || null } : {}),
       duration: t.duration_ms, position: d.progress_ms, paused: !d.is_playing,
       shuffle: d.shuffle_state, repeat: { off: 0, context: 1, track: 2 }[d.repeat_state] ?? 0, ts: performance.now(), context: d.context?.uri || null,
     };
@@ -540,8 +549,16 @@ function saveNow(now = false) {
   const key = n.uri + n.paused + n.context, t = Date.now();
   if (!now && S.savedKey === key && t - (S.savedT || 0) < 20000) return;
   S.savedKey = key; S.savedT = t;
+  if (/^spotify:episode:/.test(n.uri)) epRemember(n);
   const list = S.lastPlay?.body?.uris;
   store.set('lastNow', { at: t, uri: n.uri, id: n.id, name: n.name, artists: n.artists, album: n.album, duration: n.duration, position: Math.round(pos()), context: n.context || null, uris: !n.context && list?.includes(n.uri) ? list.slice(0, 100) : null });
+}
+// Where you stopped in each podcast episode, kept here as well as by Spotify (the newest 300).
+function epRemember(n) {
+  const m = store.get('epPos', {}) || {};
+  m[n.id] = [Math.round(pos()), n.duration || 0, Date.now(), n.show || m[n.id]?.[3] || ''];
+  const ids = Object.keys(m); if (ids.length > 300) ids.sort((a, b) => m[a][2] - m[b][2]).slice(0, ids.length - 300).forEach(k => delete m[k]);
+  store.set('epPos', m);
 }
 function showSaved() {
   const l = store.get('lastNow', null); if (S.now || !l?.uri || !l.name || S.lastPlay && Date.now() - S.lastPlay.t < 15000) return false;
@@ -959,6 +976,7 @@ async function seek(ms) {
   if (!S.now) return;
   ms = Math.max(0, Math.round(ms));
   S.engPos = null; S.now.position = ms; S.now.ts = performance.now();
+  FS.video?.seek();
   setTimeout(() => TOGETHER?.changed(), 300); // friends listening along jump too
   if (S.now.source === 'saved' && S.now.paused) return updatePlayerUI(); // Play starts from there
   if (isLocal()) return S.player.seek(ms);
@@ -1201,6 +1219,7 @@ function updatePlayerUI() {
   const n = S.now;
   if ((n?.uri || '') + (n?.paused ? 'p' : '') !== S.plusKey) { const was = S.plusUri; S.plusKey = (n?.uri || '') + (n?.paused ? 'p' : ''); S.plusUri = n?.uri || ''; if (was !== S.plusUri) PLUS.onSong(n); else PLUS.paintRateBtn(); TOGETHER?.changed(); }
   if (FS.open) { fsTrack(); fsState(); }
+  if (PODS.on && S.cur?.name === 'podcasts' && PODS.key !== S.plusKey) { PODS.key = S.plusKey; PODS.on(n); }
   if (CFG.ui.deskLyrics) deskLyricsTick();
   const tEl = $('#npTitle'), newTitle = n?.name || 'Nothing playing';
   if (tEl._t !== newTitle) {
@@ -1517,6 +1536,7 @@ async function radarMake({ quiet = true, force = false } = {}) {
     if (S.cur?.name === 'releases') { const b = $('#rrOpen'); if (b) { b.hidden = false; b.dataset.open = 'playlist:' + id; pop(b); } }
   } catch (e) { if (!quiet) toast(`Couldn’t make the Release Radar (${e.message}).`); } finally { RR.busy = false; }
 }
+const PODS = { on: null, key: '' }; // the Podcasts page (podcasts.js) hears about what's playing while it's open
 const VIEWS = { friends: async (el, _a, alive) => (await import('./friends.js')).viewFriends(el, { store, esc, svg, toast, api, resolveRec, playUris: u => playUris(u, 0), navigate, refreshPlaylists, needsEditPermission, rateLimited }, alive), timeline: async (el, _a, alive) => (await import('./timeline.js')).viewTimeline(el, {
     histItems, pool, resolveRec, playUris, api, toast, esc, svg, store, navigate, needsEditPermission, refreshPlaylists,
     forgetHistory: () => {},
@@ -1524,6 +1544,8 @@ const VIEWS = { friends: async (el, _a, alive) => (await import('./friends.js'))
     api, pageAll, norm, img, findDuplicates, editablePlaylists, addToPlaylist, removeFromPlaylist, rewritePlaylist, needsEditPermission,
     toast, esc, svg, store, rateLimited, recKey, sameArtist, since: t => sinceStr(t) }, arg), history: async (el, _a, alive) => (await import('./history.js')).viewHistory(el, { histItems, esc, svg, toast, navigate, resolveRec, playUris, isPrivate: PLUS.isPrivate }, alive),
     concerts: async (el, _a, alive) => (await concertsMod()).view(el, alive), rated: viewRated,
+    podcasts: async (el, arg, alive) => { if (!CFG.ui.podcasts) return navigate('home', '', false); (await import('./podcasts.js')).viewPodcasts(el, arg, {
+      api, pageAll, img, esc, svg, toast, navigate, startPlayback, togglePlay, store, S, pos, fmt, needsScope, login, onEpisode: f => { PODS.on = f; } }, alive); },
     discover: viewDiscover, releases: viewReleases, library: viewLibrary, playlists: viewPlaylists, home: viewHome, search: viewSearch, liked: viewLiked, playlist: viewPlaylist, album: viewAlbum, artist: viewArtist, stats: viewStats };
 let navToken = 0;
 
@@ -3261,9 +3283,12 @@ async function renderInfo() {
     </dl>
     <section class="info-sec" id="infoYou"><h4>Your listening</h4><div class="loading small"><span></span><span></span><span></span></div></section>
     <section class="info-sec" id="infoArtist"></section>
+    <section class="info-sec smp" id="infoSamples"></section>
     <section class="info-sec" id="infoNext"></section>
   </div>`;
   const still = () => D.tab === 'info' && D.infoFor === id;
+  // the sample finder (samples.js, loaded the first time it's needed)
+  if (IS_APP && /^spotify:track:/.test(n.uri)) import('./samples.js').then(m => { const box = $('#infoSamples'); if (box && still()) return m.fillSamples(box, n, { api, esc, svg, toast, resolveRec, playUris, still }); }).catch(() => {});
   if (IS_APP && n.id) PLUS.features([n.id]).then(r => {
     const f = r[n.id], box = $('#infoTempo'); if (!still() || !box || !f?.[0]) return;
     box.querySelector('dd').innerHTML = `${f[0]} BPM${f[1] >= 0 ? ` · ${esc(PLUS.keyName(f[1], f[2]))} <span class="muted">(${PLUS.camelot(f[1], f[2])})</span>` : ''}`;
@@ -4286,7 +4311,7 @@ function parseLrc(text) {
 }
 const lyricsWanted = () => FS.open || D.tab === 'lyrics' || (CFG.amp.lyricLine && ampOpen()) || (IS_APP && CFG.ui.deskLyrics);
 async function loadLyrics(n) {
-  if (!n?.id) return null;
+  if (!n?.id || n.episode || /^spotify:episode:/.test(n.uri || '')) return null;
   if (D.lyrics.has(n.id)) return D.lyrics.get(n.id);
   const p = (async () => {
     if (!IS_APP) return { none: true };
@@ -4395,6 +4420,7 @@ function openFull() {
             <button class="icon-btn" data-fs="next" title="Next">${svg('next')}</button>
             <button class="icon-btn" data-fs="lyrics" id="fsLyrBtn" title="Show or hide lyrics">${svg('mic')}</button>
             <button class="icon-btn" data-fs="viz" id="fsVizBtn" title="Visuals (V)">${svg('sparkle')}</button>
+            <button class="icon-btn" data-fs="video" id="fsVidBtn" title="Music video on or off" hidden>${svg('video')}</button>
           </div>
         </div>
         <div class="fs-lyrics" id="fsLyrics"><div class="fs-lines" id="fsLines"></div></div>
@@ -4410,6 +4436,7 @@ function openFull() {
         if (a === 'prev') return prev();
         if (a === 'like') return toggleLike();
         if (a === 'viz') return fsNextViz();
+        if (a === 'video') return FS.video?.toggle();
         if (a === 'lyrics') { setK('ui.fsLyrics', CFG.ui.fsLyrics === false); FS.id = null; return fsTrack(); }
       }
       const li = e.target.closest('#fsLines p[data-t]'); if (li) return seek(+li.dataset.t);
@@ -4429,6 +4456,14 @@ function openFull() {
   FS.el.focus();
   riseFull(FS.el, spot, () => FS.open);
   if (CFG.ui.fsViz && CFG.ui.fsViz !== 'off') fsViz();
+  fsVideo();
+}
+// Music videos behind the full-screen view (videos.js, loaded only with Extra features → Music videos on).
+async function fsVideo() {
+  if (!IS_APP || !CFG.ui.videos || FS.video) return;
+  const m = await import('./videos.js'); if (!FS.open || !CFG.ui.videos || FS.video) return;
+  FS.video = m.makeVideo({ S, pos, el: FS.el, CFG, setK, toast });
+  FS.video.track(S.now);
 }
 // Visuals behind the full-screen view (visuals.js, loaded the first time one is picked).
 async function fsViz(name) {
@@ -4452,7 +4487,7 @@ async function fsVizColor() {
 function closeFull(fromMain) {
   if (!FS.open) return;
   FS.open = false; clearTimeout(FS.idleT); clearTimeout(FS.clockT);
-  sinkFull(FS.el); FS.viz?.stop();
+  sinkFull(FS.el); FS.viz?.stop(); FS.video?.destroy(); FS.video = null;
   FS.el.classList.remove('show', 'idle'); document.body.classList.remove('fs-on');
   setTimeout(() => { if (!FS.open) FS.el.classList.add('hidden'); }, 260);
   if (IS_APP && !fromMain) window.amplite.fullscreen(false);
@@ -4476,7 +4511,7 @@ function fsTrack() {
   if (!FS.open) return;
   const n = S.now, id = n?.id || '';
   if (id === FS.id) return;
-  FS.id = id; FS.active = -2; fsVizColor();
+  FS.id = id; FS.active = -2; fsVizColor(); FS.video?.track(n);
   const art = bigArt(n?.album?.image);
   const im = $('#fsArt'); if (im.getAttribute('src') !== art && !slideArt(im, art, 100)) { im.classList.remove('in'); if (art) im.src = art; else im.removeAttribute('src'); }
   if (art !== FS.art) {
@@ -4532,7 +4567,7 @@ function fsState() {
   if (!FS.open) return;
   const n = S.now;
   setIcon($('#fsPlay'), n && !n.paused ? 'pause' : 'play');
-  FS.viz?.play(!!n && !n.paused);
+  FS.viz?.play(!!n && !n.paused); FS.video?.state();
   const lb = $('#fsLike'), liked = !!S.liked;
   if (lb.dataset.s !== String(liked)) { lb.dataset.s = String(liked); if (!lb.firstChild) lb.innerHTML = svg('heart'); lb.classList.toggle('liked', liked); lb.title = liked ? 'Remove from Liked Songs' : 'Save to Liked Songs'; }
   FS.el.classList.toggle('paused', !n || !!n.paused);
@@ -5647,7 +5682,13 @@ function applyAccent() {
 }
 function applyNav() {
   const hid = new Set(CFG.ui.navHidden || []);
-  $$('.nav .nav-item').forEach(b => { b.hidden = hid.has(b.dataset.view); });
+  const off = new Set(CFG.ui.podcasts ? [] : ['podcasts']); // extras you haven't switched on
+  $$('.nav .nav-item').forEach(b => {
+    const was = b.hidden; b.hidden = hid.has(b.dataset.view) || off.has(b.dataset.view);
+    if (was && !b.hidden && S.navShown && b.dataset.view === 'podcasts') navArrive(b);
+  });
+  S.navShown = true;
+  if (!CFG.ui.podcasts && S.cur?.name === 'podcasts') navigate('home');
   // A gap only shows when both sides of it still have items.
   $$('.nav .nav-gap').forEach(g => { const vis = el => { while (el && (el.hidden || el.classList.contains('nav-gap'))) el = el.previousElementSibling; return !!el; };
     let n = g.nextElementSibling; while (n && n.hidden) n = n.nextElementSibling; g.hidden = !vis(g.previousElementSibling) || !n || n.classList.contains('nav-gap'); });
@@ -5698,8 +5739,11 @@ function settingsHTML() {
           <div class="ctl accents">${ACCENTS.map(c => `<button class="acc" data-accent="${c}" style="background:${c}" title="${c}"></button>`).join('')}
           <input type="color" id="accentPick" title="Pick any color"><button class="btn" data-accent="">Theme default</button></div></div>`)
       + (IS_APP ? grp('Windows', seg('ui.startup', 'Start with Windows', [['off', 'Off'], ['normal', 'Open window'], ['tray', 'In tray'], ['amp', 'Mini amp']], 'Launch Amplite when you sign in to Windows')
-        + sw('ui.closeToTray', 'Close to tray', 'Closing the window keeps Amplite playing in the system tray')
-        + sw('ui.taskbar', 'Taskbar controls', 'Previous / play / next buttons on Amplite’s taskbar preview, and song progress on its taskbar icon')) : '')
+        + sw('ui.closeToTray', 'Close to tray', 'Closing the window keeps Amplite playing in the system tray')) : '')
+      + grp('Extra features', `<p class="set-note">Off until you switch them on. While one is off, nothing of it loads or runs.</p>`
+        + (IS_APP ? sw('ui.taskbar', 'Taskbar controls', 'Previous, play and next buttons on Amplite’s taskbar preview, and song progress on its taskbar icon') : '')
+        + sw('ui.podcasts', 'Podcasts', 'A Podcasts page in the sidebar: follow shows, and every episode picks up where you stopped')
+        + (IS_APP ? sw('ui.videos', 'Music videos', 'In the full-screen view, a song’s official video plays behind it, muted and in time with the music, when the song has one. Uses more memory while it plays') : ''))
       + grp('Playback', sw('ui.smartShuffle', 'Smart shuffle', 'The shuffle button on playlists spreads out songs by the same artist and plays what you heard in the last two days last')
         + sw('ui.radio', 'Keep the music going', 'When a playlist or album ends, add similar songs to the queue (like Spotify’s autoplay)')
         + (IS_APP ? sw('ui.radar', 'Release Radar playlist', 'Every Friday, a playlist in your Spotify with the newest songs from artists you follow and play most') : ''))
@@ -5805,7 +5849,7 @@ function syncControls() {
   const cols = $('#ampColors'); if (cols) cols.hidden = CFG.amp.skin !== 'custom';
   $$('[data-color]', root).forEach(i => { i.value = CFG.amp.colors[i.dataset.color]; });
   $$('#setThemes .theme-opt').forEach(b => b.classList.toggle('active', b.dataset.theme === S.themeId));
-  if ($('#navHide')) { const hid = new Set(CFG.ui.navHidden || []); $('#navHide').innerHTML = $$('.nav .nav-item').filter(b => !['home', 'search'].includes(b.dataset.view)).map(b => `<label><input type="checkbox" data-nav-show="${esc(b.dataset.view)}" ${hid.has(b.dataset.view) ? '' : 'checked'}>${esc(b.textContent.trim())}</label>`).join(''); }
+  if ($('#navHide')) { const hid = new Set(CFG.ui.navHidden || []); $('#navHide').innerHTML = $$('.nav .nav-item').filter(b => !['home', 'search'].includes(b.dataset.view) && (b.dataset.view !== 'podcasts' || CFG.ui.podcasts)).map(b => `<label><input type="checkbox" data-nav-show="${esc(b.dataset.view)}" ${hid.has(b.dataset.view) ? '' : 'checked'}>${esc(b.textContent.trim())}</label>`).join(''); }
   const ta = CFG.ui.themeAuto || {}, opts = allThemes().map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
   if ($('#taOn')) {
     $('#taOn').checked = !!ta.on; $('#taRow').hidden = !ta.on;

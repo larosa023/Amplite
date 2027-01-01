@@ -27,8 +27,10 @@ const boundsFile = () => path.join(app.getPath('userData'), 'window.json');
 
 /* ---------------- prefs needed before startup ---------------- */
 const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
-let prefs = { closeToTray: true, startup: 'off', hwAccel: true, taskbar: true, discord: false, discordAppId: '' };
+let prefs = { closeToTray: true, startup: 'off', hwAccel: true, taskbar: false, discord: false, discordAppId: '' };
 try { prefs = { ...prefs, ...JSON.parse(fs.readFileSync(prefsFile(), 'utf8')) }; } catch {}
+// Since 1.48 the taskbar buttons are off until you switch them on (Settings → General → Extra features).
+if (!prefs.optIn148) { prefs.taskbar = false; prefs.optIn148 = true; }
 if (prefs.hwAccel === false) app.disableHardwareAcceleration(); // saves the GPU process (~100 MB)
 // Lighter Chromium: no hardware media-key handler (we use our own global shortcuts), capped disk cache.
 // CalculateNativeWinOcclusion: Chromium can wrongly think a small window that straddles two monitors

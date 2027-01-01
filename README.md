@@ -32,6 +32,9 @@ A lightweight Spotify desktop app for Windows, with themes and a mini amp.
 - **Album pages**: type (album, EP, single), total length and discs, release date, label and credits, a **You & this album** card (plays, minutes, how many of its songs you've heard, your favourite) and **More by** the artist.
 - **Playlist details**: total length, when it was last updated, who's mostly on it ("Mostly Deftones 12 · Chevelle 8 …") and how often you've played its songs.
 - **About this song** (`I`, or the ⓘ next to lyrics): the cover in full size, album, track number, release date, label, explicit tag, your plays of the song and artist, a short artist bio and what's up next.
+- **Sample finder** (in About this song): which songs this one samples and which songs sampled it, from [MusicBrainz](https://musicbrainz.org). Click one to play it.
+- **Podcasts** (an extra, off until you switch it on in Settings → General → Extra features): a Podcasts page in the sidebar to follow and find shows. Every episode picks up where you stopped, in Amplite or on your phone. Episodes stay out of your song history, Stats and Last.fm.
+- **Music videos** (an extra, off until you switch it on): in the full-screen view, a song's official video (from YouTube) plays behind it, muted and in time with the music, when the song has one. The video button switches back to the cover. The video's player only exists while you're watching it.
 - **Home** also shows your top artists this week and **Rediscover**: songs you played a lot but haven't heard in a while.
 - **Discover Mix** (sidebar, and on Home): every Monday, 30 songs by artists you've never played, one per artist, picked from Last.fm's similar artists of your favourites, with "Because you like …" under each song. It's also kept as a **Discover Mix** playlist in your Spotify (the same playlist is refreshed each week; you can turn that off). **New mix** makes a fresh one any time. Needs a Last.fm API key (Settings → Connections).
 - **New releases** (sidebar): new albums, singles and EPs from the artists you follow and the ones you play most, grouped into this week / last week / earlier, with a **NEW** badge in the sidebar and a heads-up when something drops. Checked quietly in the background every few hours. **Play new songs** plays the last two weeks of releases.
@@ -46,7 +49,7 @@ A lightweight Spotify desktop app for Windows, with themes and a mini amp.
 - **Recommended songs** at the bottom of every playlist, based on the songs in it (similar songs via Last.fm when you've added a Last.fm API key in Settings → Connections; otherwise more from the playlist's artists). **Add** puts one straight into the playlist; **Refresh** for a new set.
 - **Select several songs** with Ctrl- / Shift-click or `Ctrl+A`, then right-click to queue, add to a playlist or remove them all at once (`Delete` removes too). **Drag songs onto a playlist in the sidebar** to add them.
 - **Mini amp playlist window**: click **PL** on the amp for a Winamp-style list of the playlist or album that's playing (double-click to jump to a song), plus the queue.
-- **Taskbar controls**: previous / play / next on Amplite's taskbar preview and song progress on its taskbar icon (Settings → General).
+- **Taskbar controls** (an extra, off until you switch it on in Settings → General → Extra features): previous / play / next on Amplite's taskbar preview and song progress on its taskbar icon.
 - **Last.fm scrobbling** and **Discord status** ("Listening to …"): Settings → Connections.
 - **Queue panel** (`Q`) and **right-click → Add to queue** on any song.
 - **Synced lyrics** (`L`) from [LRCLIB](https://lrclib.net). Click a line to jump to it, or show the current line on the mini amp's display.

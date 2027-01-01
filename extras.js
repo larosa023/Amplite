@@ -1,6 +1,6 @@
 // Web lookups for the page that it can't make itself (other sites don't allow it), loaded the first
 // time one is needed: lyrics translation, playlist import from YouTube or Apple Music, concerts near
-// you, and song tempo and key. Each answers with plain data; nothing is kept here but a small cache.
+// you, song tempo and key, music videos and samples. Each answers with plain data; nothing is kept here but a small cache.
 const { net } = require('electron');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -222,6 +222,117 @@ async function tempo({ ids = [] } = {}) {
   return { ok: true, features: out };
 }
 
+/* ---------------- music videos ---------------- */
+// The song's official video on YouTube, found from YouTube's search page. Only things that look like the
+// song's own video count (lyric videos, audio uploads, live takes, covers and the like are left out), so a
+// song with no real video gets none. Answers up to three candidates, best first, for the page to try in turn.
+const normT = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const songCore = t => normT(String(t || '').replace(/\s*[-–—]\s*(remaster(ed)?|\d{4} remaster|radio edit|single version|mono|stereo).*$/i, '').replace(/\s*[([].*?[)\]]/g, ''));
+const secsOf = t => String(t || '').split(':').reduce((a, x) => a * 60 + (+x || 0), 0);
+const NOT_VIDEO = /\b(lyrics?|lyric video|audio|visuali[sz]er|reaction|cover|karaoke|instrumental|slowed|reverb|sped up|nightcore|8d|live|concert|tutorial|lesson|piano version|guitar|drum|bass boosted|fan made|fanmade|teaser|trailer|snippet|behind the scenes|making of)\b/;
+function scoreVideo(v, { title, artist, duration }) {
+  const t = normT(v.title), ch = normT(v.channel), core = songCore(title), art = normT(String(artist || '').split(',')[0]);
+  if (!core || !t.includes(core)) return -1;
+  const wantsLive = /\blive\b/.test(normT(title)), wantsRemix = /\bremix\b/.test(normT(title));
+  const bad = t.replace(core, ' ').match(NOT_VIDEO);
+  if (bad && !(bad[1] === 'live' && wantsLive)) return -1;
+  if (/\bremix\b/.test(t) && !wantsRemix) return -1;
+  const byArtist = !!art && (ch.includes(art) || ch.replace(/ ?vevo$/, '') === art.replace(/ /g, '') || t.includes(art));
+  if (!byArtist) return -1;
+  const len = secsOf(v.length), dur = (duration || 0) / 1000;
+  if (dur && len && (len < dur - 20 || len > dur + 240)) return -1;
+  let s = 0;
+  if (/\bofficial (music )?video\b|\bmusic video\b|\bofficial mv\b|\bmv\b|\bm v\b/.test(t)) s += 3;
+  if (/vevo$/.test(ch.replace(/ /g, ''))) s += 2;
+  if (ch === art || ch.replace(/ /g, '') === art.replace(/ /g, '') + 'vevo') s += 2;
+  if (/\bofficial\b/.test(t)) s += 1;
+  return s;
+}
+const VID = new Map();
+async function video({ title = '', artist = '', duration = 0 } = {}) {
+  title = String(title).slice(0, 200); artist = String(artist).slice(0, 200);
+  const key = normT(artist) + '|' + normT(title);
+  if (VID.has(key)) return VID.get(key);
+  const q = `${String(artist).split(',')[0]} ${String(title).replace(/\s*[-–—]\s*remaster.*$/i, '')} official video`;
+  const html = await get('https://www.youtube.com/results?hl=en&search_query=' + encodeURIComponent(q), { json: false, headers: { Cookie: 'CONSENT=YES+1' } });
+  const data = ytJSON(html, 'ytInitialData');
+  const found = [];
+  for (const v of findAll(data, 'videoRenderer').slice(0, 20)) {
+    if (!/^[\w-]{11}$/.test(v?.videoId || '')) continue;
+    const c = { id: v.videoId, title: runs(v.title), channel: runs(v.ownerText) || runs(v.longBylineText), length: runs(v.lengthText) };
+    const sc = scoreVideo(c, { title, artist, duration });
+    if (sc >= 3) found.push({ ...c, sc });
+  }
+  found.sort((a, b) => b.sc - a.sc);
+  const res = { ok: true, videos: found.slice(0, 3).map(({ id, title: t, length }) => ({ id, title: t, length: secsOf(length) })) };
+  VID.set(key, res); if (VID.size > 60) VID.delete(VID.keys().next().value);
+  return res;
+}
+
+/* ---------------- sample finder ---------------- */
+// Which songs a song samples, and which songs sampled it, from MusicBrainz (the open music database).
+// MusicBrainz asks apps to name themselves and to send no more than one request a second.
+const MB = 'https://musicbrainz.org/ws/2/';
+let mbNext = 0;
+async function mb(path) {
+  const wait = mbNext - Date.now(); mbNext = Math.max(Date.now(), mbNext) + 1100;
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  let v = '0'; try { v = require('electron').app.getVersion(); } catch {}
+  return get(MB + path + (path.includes('?') ? '&' : '?') + 'fmt=json', { headers: { 'User-Agent': `Amplite/${v} ( https://github.com/larosa023/Amplite )`, Accept: 'application/json' } });
+}
+const credit = ac => (ac || []).map(a => (a.name || a.artist?.name || '') + (a.joinphrase || '')).join('').trim();
+// In MusicBrainz's "samples material" link, entity0 is the song that was sampled and entity1 the song
+// that contains the samples. Seen from the song you look up, "forward" means it was sampled by the other.
+function sampleLinks(rels = []) {
+  const samples = [], sampledBy = [];
+  for (const r of rels) {
+    if (!/^samples material$/i.test(r?.type || '')) continue;
+    const kind = r['target-type'], x = r[kind]; if (!x?.id || !(kind === 'recording' || kind === 'release')) continue;
+    (r.direction === 'forward' ? sampledBy : samples).push({ kind, id: x.id, title: x.title || '', artist: credit(x['artist-credit']) });
+  }
+  return { samples, sampledBy };
+}
+function pickRecordings(list, { title, artist }) {
+  const core = songCore(title), art = normT(String(artist || '').split(',')[0]);
+  return (list || []).filter(r => (r.score == null || r.score >= 85) && songCore(r.title) === core && (!art || normT(credit(r['artist-credit'])).includes(art))).slice(0, 3);
+}
+const SMP = new Map();
+async function samples({ isrc = '', title = '', artist = '' } = {}) {
+  isrc = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/i.test(isrc) ? isrc.toUpperCase() : '';
+  const key = isrc || normT(artist) + '|' + normT(title);
+  if (SMP.has(key)) return SMP.get(key);
+  let recs = [];
+  if (isrc) recs = (await mb(`isrc/${isrc}?inc=artist-credits`).catch(e => { if (e.status === 404) return null; throw e; }))?.recordings || [];
+  if (!recs.length && title) {
+    const q = `recording:"${String(title).replace(/"/g, '')}" AND artist:"${String(artist).split(',')[0].replace(/"/g, '')}"`;
+    recs = pickRecordings((await mb('recording?limit=8&query=' + encodeURIComponent(q)))?.recordings, { title, artist });
+  }
+  const out = { samples: [], sampledBy: [] }, seen = new Set();
+  for (const r of recs.slice(0, 3)) {
+    const d = await mb(`recording/${r.id}?inc=recording-rels+release-rels`).catch(() => null);
+    const l = sampleLinks(d?.relations);
+    for (const k of ['samples', 'sampledBy']) for (const x of l[k]) if (!seen.has(k + x.id)) { seen.add(k + x.id); out[k].push(x); }
+  }
+  // The linked songs come without their artists: look those up in one go.
+  const all = [...out.samples, ...out.sampledBy].filter(x => !x.artist);
+  for (const kind of ['recording', 'release']) {
+    const ids = [...new Set(all.filter(x => x.kind === kind).map(x => x.id))].slice(0, 40);
+    if (!ids.length) continue;
+    const field = kind === 'recording' ? 'rid' : 'reid';
+    const j = await mb(`${kind}?limit=${ids.length}&query=` + encodeURIComponent(ids.map(id => `${field}:${id}`).join(' OR '))).catch(() => null);
+    const by = new Map(((kind === 'recording' ? j?.recordings : j?.releases) || []).map(x => [x.id, x]));
+    for (const x of all) if (x.kind === kind && by.has(x.id)) {
+      const m = by.get(x.id); x.artist = credit(m['artist-credit']);
+      x.year = +(m['first-release-date'] || m.date || '').slice(0, 4) || 0;
+    }
+  }
+  // The same song is often linked more than once (single, album, remaster): keep one of each.
+  const tidy = list => { const s = new Set(); return list.filter(x => { const k = normT(x.artist) + '|' + songCore(x.title); if (!x.title || s.has(k)) return false; s.add(k); return true; }).slice(0, 30).map(({ title: t, artist: a, year }) => ({ title: t, artist: a, year: year || 0 })); };
+  const res = { ok: true, found: recs.length > 0, samples: tidy(out.samples), sampledBy: tidy(out.sampledBy) };
+  SMP.set(key, res); if (SMP.size > 100) SMP.delete(SMP.keys().next().value);
+  return res;
+}
+
 async function run(action, a) {
   try {
     if (action === 'translate') return await translate(a);
@@ -229,8 +340,10 @@ async function run(action, a) {
     if (action === 'geocode') return { ok: true, place: await geocode(a) };
     if (action === 'concerts') return await concerts(a);
     if (action === 'tempo') return await tempo(a);
+    if (action === 'video') return await video(a);
+    if (action === 'samples') return await samples(a);
   } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'The site took too long to answer. Try again in a minute.' : e.message }; }
   return { ok: false, error: 'unknown' };
 }
 
-module.exports = { run, _test: { cleanYt, ytJSON, findAll, km } };
+module.exports = { run, _test: { cleanYt, ytJSON, findAll, km, scoreVideo, sampleLinks, pickRecordings, songCore } };

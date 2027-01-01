@@ -2,6 +2,13 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.48.0': [
+    ['Three new extras in Settings → General → Extra features. Each stays off until you switch it on, and while it’s off nothing of it loads or runs'],
+    ['Podcasts: a Podcasts page in the sidebar where you follow shows and find new ones. Every episode picks up where you stopped, in Amplite or on your phone'],
+    ['Music videos: in the full-screen view, a song’s official video plays behind it, muted and in time with the music, when the song has one. The video button there switches back to the cover'],
+    ['Taskbar controls (previous, play, next and like on Amplite’s taskbar preview) are now one of the extras, so they’re off until you switch them back on'],
+    ['Sample finder: About this song now shows which songs it samples and which songs sampled it. Click one to play it'],
+  ],
   '1.47.0': [
     ['Motion for the new things in 1.46. With crossfade on, the old cover in the player melts into the new one over the same seconds the songs fade together'],
     ['Rating a song lights its stars up one after another, and the star in the player bar fills last. Turning private listening on or off sends a soft dark wipe across the player bar'],

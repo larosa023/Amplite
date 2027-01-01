@@ -1,5 +1,5 @@
 // Amplite integrations that live in the desktop shell:
-//  - Windows taskbar: previous / play-pause / next buttons on the thumbnail and a progress bar on the icon
+//  - Windows taskbar (only when switched on): previous / play-pause / next buttons on the thumbnail and a progress bar on the icon
 //  - Discord status ("Listening to …") over Discord's local IPC pipe — no extra packages
 //  - Last.fm: "now playing" + scrobbles, with an offline queue
 // Everything is driven by the now-playing updates the UI already sends, so it costs nothing when idle.
@@ -18,7 +18,7 @@ let cur = { track: null, paused: true, startedAt: 0, at: 0 };
 const position = () => (!cur.track ? 0 : cur.paused ? cur.at : Date.now() - cur.startedAt);
 
 /* ---------------- taskbar ---------------- */
-let win = null, send = () => {}, taskbarOn = true, progressT = null, lastButtons = '';
+let win = null, send = () => {}, taskbarOn = false, progressT = null, lastButtons = '';
 // Private listening (Amplite → account menu): no history, no skips, no Last.fm, no Discord status.
 let privateOn = false;
 const icon = n => nativeImage.createFromPath(path.join(__dirname, 'build', 'thumb', n + '.png'));
@@ -411,7 +411,7 @@ function update(n = {}) {
       image: n.image || '', duration: n.duration || 0, firstAt: Date.now() - (n.position || 0),
       artistIds: Array.isArray(n.artistIds) ? n.artistIds.slice(0, 6) : [], albumId: n.albumId || '',
       artists: Array.isArray(n.artistNames) ? n.artistNames.slice(0, 6).map(String) : [],
-      private: privateOn,
+      private: privateOn || /^spotify:episode:/.test(n.uri), // podcast episodes stay out of your song history and Last.fm
     };
     if (!sameTrack || replay) { lfm.listened = 0; lfm.lastTick = Date.now(); lfm.nowSent = ''; }
     cur = { track, paused: n.paused !== false, at: n.position || 0, startedAt: Date.now() - (n.position || 0) };

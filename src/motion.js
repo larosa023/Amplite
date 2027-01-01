@@ -870,3 +870,28 @@ export function strikeOut(row, then) {
   s.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'both' });
   setTimeout(() => { then(); s.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }).onfinish = () => s.remove(); }, 340);
 }
+
+/* ---------------- 1.48: extras ---------------- */
+// Switching Podcasts on: its sidebar item slides in from the left and its icon's waves ripple out once.
+export function navArrive(item) {
+  if (!item?.offsetWidth || calm(item)) return;
+  item.animate([{ transform: 'translateX(-22px)', opacity: 0 }, { transform: 'translateX(3px)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: OUT });
+  item.querySelector('svg')?.animate([{ transform: 'scale(.6)' }, { transform: 'scale(1.18)', offset: .55 }, { transform: 'none' }], { duration: 560, delay: 160, easing: POP, fill: 'backwards' });
+}
+// An episode's progress bar fills to where you stopped, one after another.
+export function resumeFill(bars) {
+  if (calm()) return;
+  [...bars].slice(0, 16).forEach((b, i) => b?.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: 620, delay: 120 + i * 45, easing: OUT, fill: 'backwards' }));
+}
+// A music video arriving in the full-screen view: it opens out from the middle, as if a curtain parted.
+export function videoReveal(el) {
+  if (!el || calm(el)) return;
+  el.animate([{ clipPath: 'inset(0 50% 0 50%)', opacity: .4, transform: 'scale(1.04)' }, { clipPath: 'inset(0 0 0 0)', opacity: 1, transform: 'none' }], { duration: 900, easing: 'cubic-bezier(.5,0,.15,1)' });
+}
+// The sample finder's list: a thread draws down the left side and each song hangs off it in turn.
+export function sampleThread(box) {
+  if (!box || calm(box)) return;
+  const line = box.querySelector('.smp-line');
+  line?.animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: 520, easing: OUT, fill: 'backwards' });
+  [...box.querySelectorAll('.smp-row')].slice(0, 16).forEach((r, i) => r.animate([{ transform: 'translateX(-12px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: 140 + i * 60, easing: OUT, fill: 'backwards' }));
+}
