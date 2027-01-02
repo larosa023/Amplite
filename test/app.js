@@ -70,7 +70,7 @@ async function open({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amplite-test-
     text: s => w.evaluate(s => document.querySelector(s)?.textContent.trim() ?? null, s),
     calls: () => app.evaluate(() => globalThis.__calls),
     // Waits until `f` is true, trying ten times a second.
-    until: async (f, ms = 6000) => { const t = Date.now(); for (;;) { if (await f()) return Date.now() - t; if (Date.now() - t > ms) return false; await sleep(100); } },
+    until: async (f, ms = 6000) => { const t = Date.now(); for (;;) { if (await f()) return Math.max(1, Date.now() - t); if (Date.now() - t > ms) return false; await sleep(100); } },
     title: () => A.text('#npTitle'), playing: () => w.evaluate(() => document.querySelector('#playBtn').dataset.cur === 'pause'),
     shown: () => w.evaluate(() => { const s = document.querySelector('#seek'); return s.value / s.max; }),
     async list(n = 1) { const i = Object.keys(sp.lists)[n - 1]; await A.click(`#playlists [data-id="${i}"]`); await w.waitForSelector('#view .trow[data-idx="0"]', { timeout: 8000 }); await sleep(500); },
