@@ -79,7 +79,7 @@ test('Queue: saves as a playlist', async A => {
 });
 test('Lyrics: the line being sung is the one lit up', async A => {
   await A.list(1); await A.row(4); await A.until(async () => await A.title() === 'Song 4'); await A.click('#lyricsBtn'); need(await A.until(() => line(A)), 'no line lit'); await sleep(2500);
-  for (let i = 0; i < 24; i++) { await sleep(130); const n = await lineNo(A), h = A.sp.heard(); need(n === Math.floor((h + 120) / 2500) || Math.abs((h + 120) % 2500 - (h % 2500 < 1250 ? 0 : 2500)) < 260, `line ${n} at ${h} ms`); }
+  for (let i = 0; i < 24; i++) { await sleep(130); const n = await lineNo(A), h = A.sp.heard(); const e = (h + 120) % 2500; need(n === Math.floor((h + 120) / 2500) || (Math.min(e, 2500 - e) < 260 && Math.abs(n - Math.round((h + 120) / 2500 - .5)) <= 1), `line ${n} at ${h} ms`); // within a quarter second of a line change, either line is fine }
 });
 test('Lyrics: still right after jumping and after the next song', async A => {
   await A.js(() => { const s = document.querySelector('#seek'); s.value = s.max * .5; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); });
