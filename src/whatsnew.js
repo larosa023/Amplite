@@ -2,6 +2,14 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.50.0': [
+    ['Setlists: turn a real concert’s setlist into a playlist, in the order the songs were played. Open Concerts → Setlists, or Setlists on an artist’s page. Each show on Concerts near you has a Setlist button too', 'setlists'],
+    ['Likely setlist: for a show you’re going to, the songs an artist has played at most of their recent shows, in their usual order, so you can learn them before you go'],
+    ['Setlists come from setlist.fm, which needs a free key from a setlist.fm account (Settings → Connections). Without one you can paste a list of songs'],
+    ['Auto DJ: each song blends into the next like a DJ set. The ending song plays a little faster or slower so both share a tempo, the beats line up, and the bass changes over in the middle. Turn it on in the queue panel or Settings → Audio. It works when Amplite’s built-in player is playing'],
+    ['DJ order: playlists can sort so each song leads into the next by key and tempo. Pick DJ order from the sort menu, then press play'],
+    ['Album backlog: saved albums you haven’t finished, with how far you’ve got in each. Carry on picks up at the first song you haven’t heard, and the check mark ticks an album off. Add any album with the Backlog button on its page', 'backlog'],
+  ],
   '1.49.0': [
     ['The full-screen visuals and the Mini Amp’s bars now move to the music itself: bass, drums and treble, in time with what you hear. In full screen, press V to pick a visual. This works when Amplite’s built-in player is playing. On your phone or another speaker, they move on their own as before'],
     ['Every update now has to pass a full set of checks before it reaches you: playing, skipping, the queue, lyrics, crossfade, podcasts, the sleep timer and every page in every look'],

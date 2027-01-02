@@ -68,6 +68,7 @@ A lightweight Spotify desktop app for Windows, with themes and a mini amp.
 - Shortcuts: `Space` play/pause · `Ctrl+←/→` previous/next · `M` mini amp · `/` search · `Ctrl+B` sidebar · `Ctrl+,` settings · `Ctrl+1–9` pinned items · `Q` queue · `L` lyrics · `I` about this song · `F` full screen.
 
 - **Crossfade** (Settings → Audio): songs fade into each other for up to 12 seconds, except within an album. Off, they run together with no gap (gapless).
+- **Auto DJ** (queue panel or Settings → Audio): each song blends into the next like a DJ set. The ending song plays a little faster or slower so both share a tempo, the beats are lined up, and the bass changes over in the middle; songs whose keys fit get the longest blend. Playlists can also sort into **DJ order**, so each song leads into the next by key and tempo. Works with the built-in engine.
 - **Speakers or headphones**: the headphones button next to the volume (or Settings → Audio → Play on) moves the music to another output right away.
 - **Saved queue**: songs you queue come back after a restart; **Save as playlist** in the queue panel.
 - **Block songs and artists** from their right-click menu: never played in shuffle, radio, mixes or the playlist maker, and skipped if something else plays one (Settings → General lists them).
@@ -78,6 +79,8 @@ A lightweight Spotify desktop app for Windows, with themes and a mini amp.
 - **Import** (Playlists → Import): a public YouTube, YouTube Music or Apple Music playlist, or a pasted list of songs, matched on Spotify.
 - **History** (sidebar): every song you've played, by day, with search and a date picker.
 - **Concerts near you** (sidebar): set your town in Settings → Connections; Amplite checks the artists you play most once a day (Bandsintown) and lets you know about new shows nearby.
+- **Setlists** (Concerts → Setlists, or an artist's page): a real concert's setlist from [setlist.fm](https://www.setlist.fm) as a playlist, in the order it was played, plus a **Likely setlist** of what the artist has been playing lately. Needs a free setlist.fm API key (Settings → Connections); without one you can paste a list of songs.
+- **Album backlog** (sidebar): saved albums you haven't finished, with how far you've got in each. Carry on starts at the first song you haven't heard; tick albums off when you're done, or add any album from its page.
 - **Release Radar**: every Friday, a playlist in your Spotify with the newest songs from the artists you follow and play most.
 - **Listen together** (account menu): share a code or an `amplite://listen/…` link, and a friend with Amplite hears the same song at the same moment. Only the song and position go between you, through ntfy.sh.
 - **Private listening** (account menu): keeps what you play out of your history, Last.fm and Discord.

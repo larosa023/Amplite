@@ -9,7 +9,7 @@
 //   Tempo and key: looked up when you ask for them, and remembered.
 // The bigger pages (song history, top rated, smart playlists, import, concerts, listen together)
 // are their own files and load only when opened.
-import { pop, stagger, bump, menuGrow, calm, veil } from './motion.js';
+import { pop, stagger, bump, menuGrow, calm, veil, djBlendIn } from './motion.js';
 
 let C = null; // what app.js hands over (see initPlus)
 const $ = (s, r = document) => r.querySelector(s);
@@ -197,13 +197,19 @@ export async function saveQueueAsPlaylist() {
   } catch (e) { C.toast(e.status === 403 ? 'Amplite needs permission to make playlists. Log out and in again.' : `Couldn’t save the queue (${e.message}).`); }
 }
 
-/* ---------------- crossfade and output ---------------- */
-let fadeNow = -1, held = false;
+/* ---------------- crossfade, Auto DJ and output ---------------- */
+let fadeNow = -1, fadeKey = '', held = false;
 export const fadeSecs = () => (fadeNow > 0 ? fadeNow : 0);
-function setFade(v) { if (!C.IS_APP || v === fadeNow) return; fadeNow = v; window.amplite.engineFade(v); }
+function setFade(v, dj = null) {
+  if (!C.IS_APP) return;
+  const k = v + '|' + (dj ? `${dj.uri} ${dj.rate.toFixed(4)} ${dj.bpm.toFixed(2)} ${dj.swap ? 1 : 0}` : '');
+  if (k === fadeKey) return;
+  fadeKey = k; fadeNow = v; window.amplite.engineFade(v, dj);
+}
+export const djOn = () => !!C.CFG.audio.dj;
 export function applyAudioPlus() {
   if (!C.IS_APP) return;
-  setFade(held ? 0 : +C.CFG.audio.fade || 0);
+  if (held) setFade(0); else if (!djOn()) { DJ.plan = null; setFade(+C.CFG.audio.fade || 0); } else if (C.S.now && C.useEngine()) fadeForNext(C.S.now); else setFade(0);
   window.amplite.engineDevice(C.CFG.audio.device || '');
   paintOutBtn();
 }
@@ -211,21 +217,122 @@ export function applyAudioPlus() {
 export function holdFade(on) {
   if (on === held) return;
   held = on;
-  if (on) setFade(0); else if (C.S.now && C.useEngine()) fadeForNext(C.S.now); else setFade(+C.CFG.audio.fade || 0);
+  if (on) setFade(0); else if (C.S.now && C.useEngine()) fadeForNext(C.S.now); else setFade(djOn() ? 0 : +C.CFG.audio.fade || 0);
 }
+const idOf = uri => (String(uri || '').match(/^spotify:track:([A-Za-z0-9]{22})$/) || [])[1] || '';
+// Auto DJ: how two songs should blend, from their tempo and key. Close tempos (the next song's, or half or
+// double it, within 6%) are matched by playing the ending song a little faster or slower, and their beats
+// are lined up; keys that sit next to each other on the Camelot wheel get the longest blend. Songs that
+// don't fit get a short one. Either way the bass swaps over in the middle.
+export const DJ_LEN = { short: 8, normal: 10, long: 12 };
+export function keysMix(fa, fb) {
+  if (!(fa?.[1] >= 0) || !(fb?.[1] >= 0)) return null;
+  const a = camelot(fa[1], fa[2]), b = camelot(fb[1], fb[2]);
+  const na = parseInt(a, 10), nb = parseInt(b, 10);
+  if (na === nb) return true;
+  const d = Math.abs(na - nb);
+  return a.slice(-1) === b.slice(-1) && (d === 1 || d === 11);
+}
+export function djPlan(fa, fb, len = DJ_LEN[C?.CFG?.audio?.djLen] || 10) {
+  const a = fa?.[0] || 0, b = fb?.[0] || 0;
+  let rate = 1, bpm = 0, tempo = false;
+  if (a > 0 && b > 0) {
+    let best = null;
+    for (const m of [1, 2, 0.5]) { const r = b * m / a; if (!best || Math.abs(r - 1) < Math.abs(best.r - 1)) best = { r, m }; }
+    if (Math.abs(best.r - 1) <= 0.06) { tempo = true; rate = best.r; bpm = b * Math.max(1, best.m); }
+  }
+  const keys = keysMix(fa, fb);
+  const secs = tempo ? (keys === false ? Math.max(8, Math.round(len * 0.75)) : len) : a && b ? 4 : 6;
+  return { secs, rate: Math.round(rate * 1e4) / 1e4, bpm: Math.round(bpm * 100) / 100, tempo, keys, a, b };
+}
+export const DJ = { plan: null, blend: null }; // plan: the blend coming up; blend: the one playing now (the first seconds of a song)
 async function fadeForNext(n) {
-  const secs = held ? 0 : +C.CFG.audio.fade || 0;
-  if (!secs || !C.CFG.audio.fadeAlbum || !n?.album?.id) return setFade(secs);
+  if (held) return setFade(0);
+  if (!djOn()) {
+    DJ.plan = null;
+    const secs = +C.CFG.audio.fade || 0;
+    if (!secs || !C.CFG.audio.fadeAlbum || !n?.album?.id) return setFade(secs);
+    const d = await C.api('/me/player/queue', { bg: true }).catch(() => null);
+    if (C.S.now?.uri !== n.uri || held || djOn()) return;
+    const nx = (d?.queue || []).find(t => t && t.uri !== n.uri);
+    return setFade(nx?.album?.id && nx.album.id === n.album.id ? 0 : secs);
+  }
+  // Auto DJ: plan the blend into what comes next.
+  if (!idOf(n?.uri)) { DJ.plan = null; paintDj(); return setFade(0); } // podcasts and local files run straight on
   const d = await C.api('/me/player/queue', { bg: true }).catch(() => null);
-  if (C.S.now?.uri !== n.uri || held) return;
+  if (C.S.now?.uri !== n.uri || held || !djOn()) return;
   const nx = (d?.queue || []).find(t => t && t.uri !== n.uri);
-  setFade(nx?.album?.id && nx.album.id === n.album.id ? 0 : secs);
+  if (!nx || !idOf(nx.uri)) { DJ.plan = null; paintDj(); return setFade(0); }
+  if (C.CFG.audio.fadeAlbum && nx.album?.id && nx.album.id === n.album?.id) { DJ.plan = { same: true, from: n, to: nx }; paintDj(); return setFade(0); }
+  const f = await features([idOf(n.uri), idOf(nx.uri)]).catch(() => ({}));
+  if (C.S.now?.uri !== n.uri || held || !djOn()) return;
+  const p = djPlan(f[idOf(n.uri)], f[idOf(nx.uri)]);
+  DJ.plan = { ...p, from: n, to: nx, fa: f[idOf(n.uri)], fb: f[idOf(nx.uri)] };
+  paintDj();
+  setFade(p.secs, { uri: n.uri, rate: p.rate, bpm: p.bpm, swap: true });
 }
 // What's next can change while a song plays (shuffle, your phone, the queue): look once more shortly before the fade.
 export function nearEnd(n, left) {
-  const secs = +C.CFG.audio.fade || 0;
-  if (!secs || !C.CFG.audio.fadeAlbum || n.paused || left > secs * 1000 + 14000 || left < secs * 1000 + 2500 || Q.looked === n.uri || !C.useEngine()) return;
+  if (djOn()) paintDjMeter(left);
+  const secs = djOn() ? (DJ.plan?.secs || DJ_LEN.long) : +C.CFG.audio.fade || 0;
+  if (!secs || (!djOn() && !C.CFG.audio.fadeAlbum) || n.paused || left > secs * 1000 + 14000 || left < secs * 1000 + 2500 || Q.looked === n.uri || !C.useEngine()) return;
   Q.looked = n.uri; fadeForNext(n);
+}
+// The Auto DJ card in the queue panel: the two songs, their tempo and key, and the blend between them.
+export function djCardHTML() {
+  const { esc, svg } = C;
+  if (!djOn()) return `<div class="dj-card off"><span class="dj-ic">${svg('tempo')}</span><span class="dj-say"><b>Auto DJ</b><small>Blend each song into the next at the same tempo, with the beats lined up</small></span><button class="pill-btn ghost" data-dj-toggle>Turn on</button></div>`;
+  if (!C.useEngine()) return `<div class="dj-card"><span class="dj-ic">${svg('tempo')}</span><span class="dj-say"><b>Auto DJ is on</b><small>It works with Amplite’s own audio engine. Right now the music plays through Spotify, so songs change over as usual.</small></span><button class="pill-btn ghost" data-dj-toggle>Turn off</button></div>`;
+  const p = DJ.blend || DJ.plan;
+  if (!p) return `<div class="dj-card"><span class="dj-ic">${svg('tempo')}</span><span class="dj-say"><b>Auto DJ is on</b><small>${C.S.now?.uri ? 'Waiting to see what plays next.' : 'Play something and each song blends into the next.'}</small></span><button class="pill-btn ghost" data-dj-toggle>Turn off</button></div>`;
+  if (p.same) return `<div class="dj-card"><span class="dj-ic">${svg('tempo')}</span><span class="dj-say"><b>Auto DJ</b><small>The next song is from the same album, so it runs straight on.</small></span><button class="pill-btn ghost" data-dj-toggle>Turn off</button></div>`;
+  const side = (t, f, tail) => `<div class="dj-deck${tail ? ' out' : ' in'}"><b>${esc(t?.name || '')}</b><small>${esc(tempoLabel(f) || 'Tempo not known')}</small></div>`;
+  const pct = p.tempo && Math.abs(p.rate - 1) > 0.001 ? ` (${p.rate > 1 ? '+' : '−'}${Math.abs((p.rate - 1) * 100).toFixed(1)}%)` : '';
+  const how = p.tempo ? `Same tempo${pct}, beats lined up` : p.a && p.b ? 'Tempos too far apart to match: a short blend' : 'Tempo not known: a plain blend';
+  const keys = p.keys === true ? ' · keys mix' : p.keys === false ? ' · keys clash, so a shorter blend' : '';
+  return `<div class="dj-card on${DJ.blend ? ' mixing' : ''}"><div class="dj-top"><span class="dj-ic">${svg('tempo')}</span><b>${DJ.blend ? 'Blending now' : 'Auto DJ · next blend'}</b><span class="dj-len">${p.secs} s</span><button class="pill-btn ghost" data-dj-toggle>Turn off</button></div>
+    <div class="dj-decks">${side(p.from, p.fa, true)}<div class="dj-x" aria-hidden="true"><i class="a"></i><i class="b"></i></div>${side(p.to, p.fb)}</div>
+    <p class="dj-how">${esc(how + keys)}</p></div>`;
+}
+function paintDj() { const c = $('#drawerBody .dj-card'); if (!c) return; c.outerHTML = djCardHTML(); }
+// The engine blends as the next song starts, so the blend is heard over that song's first seconds: while it
+// plays, the card shows the two songs with the crossfader moving across, like a DJ's.
+function paintDjMeter(left) {
+  const n = C.S.now, b = DJ.blend;
+  if (!b) return;
+  if (b.to.uri !== n?.uri) { DJ.blend = null; return paintDj(); }
+  const t = Math.max(0, Math.min(1, (n.duration - left) / (b.secs * 1000)));
+  if (t >= 1) { DJ.blend = null; return paintDj(); }
+  const c = $('#drawerBody .dj-card.on'); if (!c) return;
+  const was = c.classList.contains('mixing');
+  c.style.setProperty('--t', t.toFixed(3));
+  c.classList.toggle('mixing', t > 0 && t < 1);
+  if (!was && t > 0 && t < 1) djBlendIn(c);
+}
+export function toggleDj() {
+  C.setK('audio.dj', !djOn());
+  if (djOn() && !C.store.get('djTold')) { C.store.set('djTold', 1); C.toast(C.useEngine() ? 'Auto DJ on: each song blends into the next at the same tempo' : 'Auto DJ on. It blends songs when Amplite’s own audio engine is playing.'); }
+}
+// DJ order: a list arranged so each song leads into the next, by key (neighbours on the Camelot wheel)
+// and tempo (small steps), starting from the first song. Songs with no tempo or key go at the end.
+export function djOrder(tracks) {
+  const known = [], rest = [];
+  for (const t of tracks) { const f = featureOf(t.id); (f && f[0] > 0 ? known : rest).push([t, f]); }
+  if (known.length < 3) return [...tracks];
+  const cost = (fa, fb) => {
+    const r = djPlan(fa, fb, 10);
+    let c = r.tempo ? Math.abs(r.rate - 1) * 40 : 6 + Math.min(4, Math.abs(Math.log2(fb[0] / fa[0])) * 6);
+    if (r.keys === false) c += 2.5; else if (r.keys === null) c += 1;
+    return c + (fb[0] < fa[0] ? 0.3 : 0); // gently rising tempo
+  };
+  const out = [known.shift()];
+  while (known.length) {
+    const last = out.at(-1)[1];
+    let bi = 0, bc = Infinity;
+    for (let i = 0; i < known.length; i++) { const c = cost(last, known[i][1]); if (c < bc) { bc = c; bi = i; } }
+    out.push(known.splice(bi, 1)[0]);
+  }
+  return [...out, ...rest].map(x => x[0]);
 }
 export function paintOutBtn() {
   const b = $('#outBtn'); if (!b) return;
@@ -329,6 +436,8 @@ export function onSong(n) {
   paintRateBtn();
   if (!n?.uri || n.source === 'saved') return;
   queueSongPlayed(n.uri); Q.looked = '';
+  const p = DJ.plan;
+  DJ.blend = djOn() && p && !p.same && p.to?.uri === n.uri && fadeNow > 0 && Date.now() - Math.max(C.S.userSkipAt || 0, C.S.actAt || 0) > 4000 ? { ...p, at: Date.now() } : null;
   if (C.useEngine()) fadeForNext(n);
   // A blocked song that started anyway (from a playlist, an album, Spotify's own autoplay): skip it.
   if (isBlocked(n) && SK.allow !== n.uri && !n.paused) {

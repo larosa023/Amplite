@@ -13,16 +13,20 @@ async function open({ dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amplite-test-
   const errors = [];
   // Background lookups answered here instead of on the internet, and the engine's messages kept for checking.
   await app.evaluate(({ ipcMain }, { DEVICE, lrc }) => {
-    const calls = globalThis.__calls = { fade: [], vol: [], device: [], beat: [] };
+    const calls = globalThis.__calls = { fade: [], dj: [], vol: [], device: [], beat: [] };
     const on = (n, f) => { ipcMain.removeAllListeners(n); ipcMain.on(n, (_e, v) => f(v)); }, handle = (n, f) => { ipcMain.removeHandler(n); ipcMain.handle(n, (_e, ...a) => f(...a)); };
     for (const n of ['engine-start', 'engine-stop', 'engine-restart', 'engine-config', 'update-check']) on(n, () => {});
-    on('engine-fade', v => calls.fade.push(v)); on('engine-vol', v => calls.vol.push(v)); on('engine-device', v => calls.device.push(v)); on('engine-beat', v => calls.beat.push(v));
+    ipcMain.removeAllListeners('engine-fade'); ipcMain.on('engine-fade', (_e, v, dj) => { calls.fade.push(v); calls.dj.push(dj || null); }); on('engine-vol', v => calls.vol.push(v)); on('engine-device', v => calls.device.push(v)); on('engine-beat', v => calls.beat.push(v));
     handle('engine-status', () => ({ state: 'ready', name: DEVICE, bitrate: 320, okTracks: 3, running: true, hasLogin: true, user: 'tester' }));
     handle('engine-devices', () => ({ ok: true, def: 'Speakers', devices: ['Speakers', 'Headphones'], current: '' }));
     handle('lyrics', q => q.track === 'Song 21' ? null : ({ syncedLyrics: lrc, plainLyrics: 'x', duration: 200 }));
     handle('image-data', () => null); handle('artist-listeners', () => null); handle('pl-info', () => null); handle('pl-tracks', () => null);
     handle('spotify-app', () => ({ host: 'TEST', installed: false })); handle('drm-ready', () => true);
-    handle('extras', (a, x) => a === 'translate' ? { ok: true, lines: x.lines.map(l => 'TR ' + l) } : { ok: false });
+    // Song n: 100 + 3 × (n mod 5) BPM, key 7n mod 12 (major). Setlists come from globalThis.__setlists when a check sets them.
+    const num = id => +String(id).match(/^tr(\d+)x/)?.[1];
+    handle('extras', (a, x) => a === 'translate' ? { ok: true, lines: x.lines.map(l => 'TR ' + l) }
+      : a === 'tempo' ? { ok: true, features: Object.fromEntries((x.ids || []).filter(i => Number.isFinite(num(i))).map(i => [i, [100 + 3 * (num(i) % 5), (num(i) * 7) % 12, 1]])) }
+      : /^setlist/.test(a) && globalThis.__setlists ? globalThis.__setlists(a, x) : { ok: false });
   }, { DEVICE, lrc });
   const ctx = app.context();
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, async r => {

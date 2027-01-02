@@ -1,6 +1,6 @@
 // Web lookups for the page that it can't make itself (other sites don't allow it), loaded the first
 // time one is needed: lyrics translation, playlist import from YouTube or Apple Music, concerts near
-// you, song tempo and key, music videos and samples. Each answers with plain data; nothing is kept here but a small cache.
+// you, song tempo and key, music videos, samples and concert setlists. Each answers with plain data; nothing is kept here but a small cache.
 const { net } = require('electron');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -333,6 +333,68 @@ async function samples({ isrc = '', title = '', artist = '' } = {}) {
   return res;
 }
 
+/* ---------------- setlists ---------------- */
+// Real concert setlists from setlist.fm, which needs a free API key (Settings → Connections). Answers each
+// show with its songs in the order they were played; songs played from a tape (an intro) are marked.
+const SF = new Map();
+const sfKey = k => (/^[A-Za-z0-9-]{20,64}$/.test(k || '') ? k : '');
+let sfLast = 0;
+async function sf(path, key) {
+  if (SF.has(path)) return SF.get(path);
+  const wait = 550 - (Date.now() - sfLast); if (wait > 0) await new Promise(r => setTimeout(r, wait)); // setlist.fm allows two a second
+  sfLast = Date.now();
+  let j;
+  try { j = await get('https://api.setlist.fm/rest/1.0/' + path, { headers: { 'x-api-key': key, Accept: 'application/json', 'Accept-Language': 'en' } }); }
+  catch (e) {
+    if (e.status === 404) j = null;
+    else if (e.status === 401 || e.status === 403) throw new Error('setlist.fm didn’t accept the key. Check it in Settings → Connections.');
+    else if (e.status === 429) throw new Error('setlist.fm asked Amplite to slow down. Try again in a minute.');
+    else throw e;
+  }
+  SF.set(path, j); if (SF.size > 60) SF.delete(SF.keys().next().value);
+  return j;
+}
+const sfDate = d => { const m = String(d || '').match(/^(\d{2})-(\d{2})-(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+function sfShow(x) {
+  const v = x?.venue || {}, c = v.city || {}, songs = [];
+  (x?.sets?.set || []).forEach((set, si) => {
+    for (const sg of set.song || []) {
+      const title = String(sg.name || '').trim(); if (!title) continue;
+      songs.push({ title, artist: String(x.artist?.name || ''), cover: sg.cover?.name ? String(sg.cover.name) : '', with: sg.with?.name ? String(sg.with.name) : '',
+        info: String(sg.info || '').slice(0, 120), tape: !!sg.tape, encore: +set.encore || 0, set: String(set.name || '').slice(0, 60), part: si });
+    }
+  });
+  const url = /^https:\/\/www\.setlist\.fm\//.test(x?.url || '') ? x.url : '';
+  return { id: String(x?.id || ''), date: sfDate(x?.eventDate), artist: String(x?.artist?.name || ''), mbid: String(x?.artist?.mbid || ''), venue: String(v.name || ''),
+    city: [c.name, c.stateCode || c.country?.name].filter(Boolean).join(', '), country: String(c.country?.code || ''), tour: String(x?.tour?.name || ''), url, songs };
+}
+const sfNorm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/^the\s+/, '').replace(/&/g, 'and').replace(/[^\p{L}\p{N}]+/gu, '');
+async function setlists({ artist = '', mbid = '', key = '', page = 1 } = {}) {
+  key = sfKey(key); if (!key) return { ok: false, error: 'nokey' };
+  artist = String(artist).trim().slice(0, 120); page = Math.max(1, Math.min(20, +page || 1));
+  if (!/^[0-9a-f-]{36}$/.test(mbid)) {
+    if (!artist) throw new Error('Type an artist.');
+    const a = await sf('search/artists?sort=relevance&p=1&artistName=' + encodeURIComponent(artist), key);
+    const list = a?.artist || [], want = sfNorm(artist);
+    const best = list.find(x => sfNorm(x.name) === want) || list.find(x => sfNorm(x.name).startsWith(want)) || list[0];
+    if (!best) return { ok: true, artist: { name: artist, mbid: '' }, shows: [], total: 0, page, pages: 0 };
+    mbid = best.mbid; artist = best.name;
+  }
+  const j = await sf(`artist/${mbid}/setlists?p=${page}`, key);
+  const shows = (j?.setlist || []).map(sfShow);
+  const per = +j?.itemsPerPage || 20, total = +j?.total || shows.length;
+  return { ok: true, artist: { name: shows[0]?.artist || artist, mbid }, shows, total, page, pages: Math.ceil(total / per) };
+}
+// One show, from its setlist.fm link (or the id at the end of it).
+const sfId = s => { s = String(s || '').trim(); const m = s.match(/setlist\.fm\/setlist\/.*-([0-9a-f]{6,10})\.html/i) || s.match(/^([0-9a-f]{6,10})$/i); return m ? m[1] : ''; };
+async function setlist({ link = '', key = '' } = {}) {
+  key = sfKey(key); if (!key) return { ok: false, error: 'nokey' };
+  const id = sfId(link); if (!id) throw new Error('Paste a setlist link from setlist.fm, like https://www.setlist.fm/setlist/…html');
+  const j = await sf('setlist/' + id, key);
+  if (!j) throw new Error('setlist.fm has no setlist at that link.');
+  return { ok: true, show: sfShow(j) };
+}
+
 async function run(action, a) {
   try {
     if (action === 'translate') return await translate(a);
@@ -342,8 +404,10 @@ async function run(action, a) {
     if (action === 'tempo') return await tempo(a);
     if (action === 'video') return await video(a);
     if (action === 'samples') return await samples(a);
+    if (action === 'setlists') return await setlists(a);
+    if (action === 'setlist') return await setlist(a);
   } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'The site took too long to answer. Try again in a minute.' : e.message }; }
   return { ok: false, error: 'unknown' };
 }
 
-module.exports = { run, _test: { cleanYt, ytJSON, findAll, km, scoreVideo, sampleLinks, pickRecordings, songCore } };
+module.exports = { run, _test: { cleanYt, ytJSON, findAll, km, scoreVideo, sampleLinks, pickRecordings, songCore, sfShow, sfId, sfDate } };

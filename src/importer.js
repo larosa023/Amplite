@@ -155,4 +155,20 @@ export function openImport(ctx) {
   rise(m.querySelector('.modal-card'));
   setTimeout(() => m.querySelector('#imUrl')?.focus(), 50);
 }
+// Used by setlists too: each song looked up on Spotify, three at a time. onEach(i, found) as each one is done;
+// found is { t, sc } or null. Stops early (and says so) if Spotify asks Amplite to slow down.
+export async function matchSongs(ctx, songs, onEach, still = () => true) {
+  X = ctx;
+  const found = new Array(songs.length); let i = 0, slowed = false;
+  const work = async () => {
+    while (i < songs.length && !slowed && still()) {
+      const j = i++;
+      try { found[j] = await match(songs[j]); } catch { slowed = true; found[j] = null; }
+      if (still()) onEach?.(j, found[j]);
+    }
+  };
+  await Promise.all([work(), work(), work()]);
+  return { found, slowed };
+}
+export { parseText };
 export const _test = { parseText, alike, score };

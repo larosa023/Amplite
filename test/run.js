@@ -103,6 +103,106 @@ test('Crossfade: queueing a song from the same album changes its mind', async A 
   await A.menu('#view .trow[data-idx="2"]', 'Add to queue'); need(await A.until(async () => (await A.calls()).fade.at(-1) === 0, 5000), 'the queued song is on the same album, so it should run straight on');
   A.sp.p.queue = []; await A.js(() => { const r = document.querySelector('#settings [data-k="audio.fade"]'); r.value = 0; for (const e of ['input', 'change']) r.dispatchEvent(new Event(e, { bubbles: true })); });
 });
+const bpmOf = n => 100 + 3 * (n % 5);
+const djPlan = async A => (await A.calls()).dj.at(-1);
+test('Auto DJ: plans each blend from tempo and key, and the queue panel shows it', async A => {
+  await A.list(1); await A.row(3); await A.until(async () => await A.title() === 'Song 3');
+  await A.click('#queueBtn'); await A.w.waitForSelector('#drawerBody .dj-card.off'); await A.click('#drawerBody [data-dj-toggle]');
+  // Song 3 (109 BPM, 11B) into Song 4 (112 BPM, 12B): close tempos and neighbouring keys, so the longest blend for Normal.
+  need(await A.until(async () => (await djPlan(A))?.uri === A.sp.song(3).uri, 8000), 'no plan for Song 3: ' + JSON.stringify(await djPlan(A)));
+  const p = await djPlan(A), secs = (await A.calls()).fade.at(-1);
+  need(secs === 10, 'blend of ' + secs + ' s'); need(Math.abs(p.rate - bpmOf(4) / bpmOf(3)) < 1e-3 && p.bpm === bpmOf(4) && p.swap, JSON.stringify(p));
+  need(await A.until(() => A.js(() => { const c = document.querySelector('#drawerBody .dj-card.on'); return c && /Song 3/.test(c.textContent) && /Song 4/.test(c.textContent) && /109 BPM/.test(c.textContent) && /beats lined up/.test(c.textContent); })), 'the card says ' + await A.text('#drawerBody .dj-card'));
+  // Songs 1 and 2 share an album: they run straight on.
+  await A.row(1); need(await A.until(async () => (await A.calls()).fade.at(-1) === 0 && await A.text('#drawerBody .dj-card') && /same album/.test(await A.text('#drawerBody .dj-card'))), 'Song 1 into 2 should not blend');
+  // When Song 3 runs into Song 4 by itself, the card shows the blend over Song 4's first seconds, then the next plan.
+  await A.row(3); await A.until(async () => (await djPlan(A))?.uri === A.sp.song(3).uri); await sleep(4500); A.sp.p.pos = 195000; A.sp.p.t = Date.now(); A.sp.onSeek();
+  need(await A.until(() => A.js(() => { const c = document.querySelector('#drawerBody .dj-card.mixing'); return c && /Blending now/.test(c.textContent) && /Song 3/.test(c.textContent) && /Song 4/.test(c.textContent); }), 8000), 'the card did not show the blend: ' + await A.text('#drawerBody .dj-card'));
+  need(await A.until(() => A.js(() => { const c = document.querySelector('#drawerBody .dj-card.on'); const d = document.querySelector('#drawerBody .dj-card'); return d && !d.classList.contains('mixing') && /same album/.test(d.textContent); }), 12000), 'after the blend the card did not move on (Song 4 and 5 share an album): ' + await A.text('#drawerBody .dj-card'));
+  await A.click('#drawerBody [data-dj-toggle]'); need(await A.until(async () => (await A.calls()).fade.at(-1) === 0 && !(await djPlan(A))), 'turning it off did not go back to plain'); await A.click('#queueBtn');
+});
+test('Auto DJ: DJ order plays the list so each song leads into the next', async A => {
+  await A.list(1); await A.js(() => { const s = document.querySelector('#listSort'); s.value = 'dj'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  need(await A.until(() => A.js(() => document.querySelectorAll('#view .trow .t-bpm').length > 5)), 'no tempo shown'); await sleep(300);
+  const order = await A.js(() => [...document.querySelectorAll('#view .trow .tname')].map(e => +e.textContent.match(/\d+/)[0]));
+  need(order.length === 12 && new Set(order).size === 12 && order[0] === 0, 'order ' + order);
+  // Each step is a small change of tempo, never the biggest jump available.
+  const jumps = order.slice(1).map((n, i) => Math.abs(bpmOf(n) - bpmOf(order[i]))); need(jumps.filter(j => j > 6).length <= 1, 'jumps ' + jumps);
+  await A.click('[data-hero-play]'); need(await A.until(() => A.sp.lastPlay?.uris?.length === 12), 'did not play as a list'); need(A.sp.lastPlay.uris.map(u => +u.match(/tr(\d+)x/)[1]).join() === order.join(), 'played ' + A.sp.lastPlay.uris.length);
+  await A.js(() => { const s = document.querySelector('#listSort'); s.value = 'default'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+});
+// setlist.fm, pretend: Artist 1 played three shows, the newest two on the same tour.
+const SETLISTS = () => {
+  const show = (id, date, venue, tour, songs) => ({ id, date, artist: 'Artist 1', mbid: 'a'.repeat(8) + '-aaaa-aaaa-aaaa-' + 'a'.repeat(12), venue, city: 'Newark, NJ', country: 'US', tour, url: 'https://www.setlist.fm/setlist/artist-1/2026/' + id + '.html',
+    songs: songs.map(([title, o = {}], i) => ({ title, artist: 'Artist 1', cover: '', with: '', info: '', tape: false, encore: 0, set: '', part: 0, ...o })) });
+  const shows = [
+    show('3aa1', '2026-11-20', 'Prudential Center', 'Big Tour', [['Intro', { tape: true }], ['Song 4'], ['Song 8'], ['Song 20', { cover: 'Artist 20' }], ['Nope Tune'], ['Song 0', { encore: 1 }]]),
+    show('3aa2', '2026-11-18', 'Brooklyn Steel', 'Big Tour', [['Song 8'], ['Song 4'], ['Song 20'], ['Other Tune'], ['Song 0', { encore: 1 }]]),
+    show('3aa3', '2026-06-02', 'Stone Pony', '', [['Song 12'], ['Song 4']]),
+  ];
+  return (a, x) => a === 'setlists' ? { ok: true, artist: { name: 'Artist 1', mbid: shows[0].mbid }, shows, total: 3, page: 1, pages: 1 } : a === 'setlist' ? { ok: true, show: shows[0] } : { ok: false };
+};
+test('Setlists: a show becomes a playlist in the order it was played', async A => {
+  await A.app.evaluate((_e, src) => { globalThis.__setlists = eval(src)(); }, `(${SETLISTS})`);
+  await A.js(() => localStorage.removeItem('amplite:setlistsMade'));
+  await A.click('.nav-item[data-view="concerts"]'); await A.w.waitForSelector('.cc-tabs [data-open="setlists:"]'); await A.click('.cc-tabs [data-open="setlists:"]');
+  // No key yet: it says how to get one, and pasting a list still works.
+  await A.w.waitForSelector('#slKey'); need(await A.js(() => document.querySelector('.nav-item[data-view="concerts"]').classList.contains('active')), 'Concerts is not lit in the sidebar');
+  await A.w.fill('#slKey', 'x'.repeat(8) + '-1234-5678-9abc-' + 'y'.repeat(12)); await A.click('#slKeySave');
+  await A.w.waitForSelector('#slArtist'); await A.w.fill('#slArtist', 'Artist 1'); await A.click('#slGo');
+  await A.w.waitForSelector('.sl-show'); need(await A.js(() => document.querySelectorAll('.sl-show').length) === 3, 'shows listed: ' + await A.js(() => document.querySelectorAll('.sl-show').length));
+  // The likely setlist: songs from both Big Tour shows, encore last.
+  await A.click('.sl-likely'); await A.w.waitForSelector('.sl-row');
+  const likely = await A.js(() => [...document.querySelectorAll('.sl-row .sl-t b')].map(b => b.textContent));
+  need(likely.join('|') === 'Song 4|Song 8|Song 20|Song 0' || likely.join('|') === 'Song 8|Song 4|Song 20|Song 0', 'likely: ' + likely);
+  await A.click('.sl-detail [data-open^="setlists:artist:"]'); await A.w.waitForSelector('.sl-show');
+  await A.click('.sl-show[data-open="setlists:show:3aa1"]'); await A.w.waitForSelector('#slMake');
+  need(await A.js(() => document.querySelector('.sl-row.tape') && /tape/.test(document.querySelector('.sl-row.tape').textContent) && /Encore/.test(document.querySelector('.sl-list').textContent)), 'the tape intro or the encore is not shown');
+  const before = Object.keys(A.sp.lists).length; await A.click('#slMake');
+  need(await A.until(() => Object.keys(A.sp.lists).length > before, 15000), 'no playlist made');
+  const pid = Object.keys(A.sp.lists).at(-1); need(/Artist 1 · Prudential Center, Newark, NJ · Nov 20, 2026/.test(A.sp.names[pid]), 'named ' + A.sp.names[pid]);
+  need(A.sp.lists[pid].join() === '4,8,20,0', 'songs ' + A.sp.lists[pid]);
+  need(await A.until(() => A.js(() => /3 of 5 found|4 of 5 found/.test(document.querySelector('#slSum').textContent))), 'summary ' + await A.text('#slSum'));
+  need(await A.js(() => document.querySelector('.sl-row.miss') && /Not on Spotify/.test(document.querySelector('.sl-row.miss').textContent)), 'the missing song is not marked');
+  // Play it now plays the same songs, in order.
+  await A.click('#slPlay'); need(await A.until(() => A.sp.lastPlay?.uris?.length === 4), 'did not play'); need(A.sp.lastPlay.uris.map(u => +u.match(/tr(\d+)x/)[1]).join() === '4,8,20,0', 'played ' + A.sp.lastPlay.uris);
+  // A pasted list, without setlist.fm.
+  await A.click('.sl-detail [data-open^="setlists:artist:"]'); await A.w.waitForSelector('.sl-show'); await A.click('.sl [data-open="setlists:"]'); await A.w.waitForSelector('#slPasteText', { state: 'attached' });
+  await A.js(() => { document.querySelector('.sl-paste').open = true; }); await A.w.fill('#slPasteArtist', 'Artist 8'); await A.w.fill('#slPasteName', 'Basement show'); await A.w.fill('#slPasteText', 'Song 8\nSong 12\n'); await A.click('#slPasteGo');
+  await A.w.waitForSelector('#slMake'); const b2 = Object.keys(A.sp.lists).length; await A.click('#slMake');
+  need(await A.until(() => Object.keys(A.sp.lists).length > b2, 15000), 'no playlist from the pasted list'); const p2 = Object.keys(A.sp.lists).at(-1);
+  need(A.sp.names[p2] === 'Artist 8 · Basement show' && A.sp.lists[p2][0] === 8, `${A.sp.names[p2]}: ${A.sp.lists[p2]}`);
+});
+test('Setlists: from an artist page and from the settings', async A => {
+  await A.js(id => { const a = document.createElement('a'); a.dataset.open = 'artist:' + id; document.body.append(a); a.click(); a.remove(); }, 'ar1'.padEnd(22, 'x'));
+  await A.w.waitForSelector('.pin-btn[data-open="setlists:artist:Artist 1"]', { timeout: 8000 }); await A.click('.pin-btn[data-open="setlists:artist:Artist 1"]');
+  await A.w.waitForSelector('.sl-show'); need(await A.js(() => /Artist 1/.test(document.querySelector('.sl h1').textContent)), 'wrong page');
+  await A.js(() => { document.querySelector('#settingsBtn').click(); document.querySelector('#setTabs [data-tab="connect"]').click(); });
+  need(await A.until(() => A.js(() => document.querySelector('#ccSfKey')?.value.length > 20)), 'the key is not shown in the settings'); await A.w.keyboard.press('Escape');
+});
+test('Album backlog: saved albums you haven’t finished, ticked off with a stamp', async A => {
+  await A.js(() => localStorage.removeItem('amplite:backlog'));
+  await A.click('.nav-item[data-view="backlog"]'); await A.w.waitForSelector('.bl-tile', { timeout: 8000 });
+  const heard = await A.js(async () => { const h = (await window.amplite.history('read')).items || []; const out = {}; for (const r of h) if (r.albumId) (out[r.albumId] ||= new Set()).add(r.title); return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.size])); });
+  const tiles = await A.js(() => [...document.querySelectorAll('.bl-tile')].map(t => [t.dataset.bl, t.querySelector('.bl-meta').textContent]));
+  for (const n of [0, 1, 2]) {
+    const id = 'al' + n, full = id.padEnd(22, 'x'), h = heard[full] || 0, t = tiles.find(x => x[0] === full);
+    if (h >= 4) { need(!t || /4 of 4/.test(t[1]), `album ${n} is finished but listed`); continue; }
+    need(t, `album ${n} (${h} heard) missing`); need(t[1].startsWith(`${h} of 4 songs heard`), `album ${n}: ${t[1]} but ${h} heard`);
+  }
+  // Carry on starts at the first song not heard yet.
+  const first = tiles[0][0]; await A.click(`.bl-tile[data-bl="${first}"] [data-bl-play]`);
+  need(await A.until(() => A.sp.lastPlay?.context_uri === 'spotify:album:' + first), 'did not play the album');
+  // Tick it off: a stamp, then it's under Finished.
+  await A.click(`.bl-tile[data-bl="${first}"] [data-bl-done]`); need(await A.until(() => A.js(() => !!document.querySelector('.bl-stamp'))), 'no stamp');
+  need(await A.until(() => A.js(id => !document.querySelector(`.bl-tile[data-bl="${id}"]`) && +document.querySelector('#blDoneN').textContent >= 1, first), 4000), 'still listed');
+  need(await A.js(id => !!JSON.parse(localStorage.getItem('amplite:backlog')).done[id], first), 'not saved as finished');
+  // Any album can be added from its page.
+  await A.js(id => { const a = document.createElement('a'); a.dataset.open = 'album:' + id; document.body.append(a); a.click(); a.remove(); }, 'al7'.padEnd(22, 'x'));
+  await A.w.waitForSelector('#blToggle'); await sleep(400); await A.click('#blToggle'); need(await A.until(() => A.js(() => /In backlog/.test(document.querySelector('#blToggle').textContent))), 'button did not change');
+  await A.click('.nav-item[data-view="backlog"]'); await A.w.waitForSelector('.bl-tile'); need(await A.until(() => A.js(id => !!document.querySelector(`.bl-tile[data-bl="${id}"] .bl-mine`), 'al7'.padEnd(22, 'x'))), 'the added album is not there');
+  await A.click(`.bl-tile[data-bl="${'al7'.padEnd(22, 'x')}"] [data-bl-drop]`); need(await A.until(() => A.js(id => !document.querySelector(`.bl-tile[data-bl="${id}"]`), 'al7'.padEnd(22, 'x'))), 'did not go');
+});
 test('Volume: reaches the engine, and mute comes back', async A => {
   const set = v => A.js(v => { const e = document.querySelector('#vol'); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, v), last = async () => Math.round((await A.calls()).vol.at(-1));
   await set(35); need(await A.until(async () => await last() === 35), 'engine has ' + await last()); await A.click('#muteBtn'); need(await A.until(async () => await last() === 0), 'mute'); await A.click('#muteBtn'); need(await A.until(async () => await last() === 35), 'unmute gives ' + await last());

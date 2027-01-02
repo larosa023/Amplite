@@ -65,7 +65,7 @@ export function makeConcerts(X) {
   async function view(el, alive) {
     const { esc, svg } = X, c = cfg();
     const head = sub => `<header class="lib-head"><div><h1>Concerts near you</h1><p class="nr-sub" id="ccStatus">${sub}</p></div>
-      <div class="lib-ctl">${c.lat ? `<button class="pill-btn ghost" id="ccRefresh">${svg('refresh')} Check now</button>` : ''}<button class="btn ctl" id="ccSettings">${svg('gear')} ${c.lat ? 'Change place' : 'Set your place'}</button></div></header>`;
+      <div class="lib-ctl"><div class="seg st-range cc-tabs"><button data-open="concerts:" class="on">Near you</button><button data-open="setlists:">Setlists</button></div>${c.lat ? `<button class="pill-btn ghost" id="ccRefresh">${svg('refresh')} Check now</button>` : ''}<button class="btn ctl" id="ccSettings">${svg('gear')} ${c.lat ? 'Change place' : 'Set your place'}</button></div></header>`;
     if (!c.lat) {
       el.innerHTML = `<div class="pad nr cc">${head('')}<div class="cc-empty">${svg('ticket')}<h2>Where should Amplite look?</h2><p>Type your town or postcode, and Amplite checks the artists you play most for shows nearby, once a day.</p>
         <div class="cc-loc"><input class="set-text" id="ccPlaceQuick" placeholder="Town, state" autocomplete="off" spellcheck="false" maxlength="80"><button class="btn primary" id="ccQuickSave">Look for shows</button></div></div></div>`;
@@ -93,6 +93,7 @@ export function makeConcerts(X) {
           <div class="cc-main"><h3>${s.artistId ? `<a data-open="artist:${esc(s.artistId)}">${esc(s.artist)}</a>` : esc(s.artist)}${isNew ? ' <em class="cc-new">New</em>' : ''}</h3>
             <p>${esc(s.venue)}${s.city ? ` · ${esc(s.city)}` : ''} · ${dist(s.km)} away${isNaN(t) ? '' : ` · ${esc(t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}`}</p>
             ${s.lineup.length > 1 ? `<p class="muted">With ${esc(s.lineup.filter(x => x.toLowerCase() !== s.artist.toLowerCase()).slice(0, 4).join(', '))}</p>` : ''}</div>
+          <button class="pill-btn ghost cc-sl" data-open="setlists:likely:${esc(s.artist)}" title="What ${esc(s.artist)} has been playing lately">${svg('setlist')} Setlist</button>
           ${s.url ? `<a class="pill-btn cc-tix" href="${esc(s.url)}" target="_blank" rel="noopener">${svg('ticket')} Tickets</a>` : ''}
         </article>`;
       };

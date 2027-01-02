@@ -895,3 +895,41 @@ export function sampleThread(box) {
   line?.animate([{ transform: 'scaleY(0)' }, { transform: 'none' }], { duration: 520, easing: OUT, fill: 'backwards' });
   [...box.querySelectorAll('.smp-row')].slice(0, 16).forEach((r, i) => r.animate([{ transform: 'translateX(-12px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: 140 + i * 60, easing: OUT, fill: 'backwards' }));
 }
+
+/* ---------------- 1.50: setlists, Auto DJ, album backlog ---------------- */
+// Auto DJ: as a blend starts, the song coming in slides across towards the crossfader and the fader glows once
+// (after the hub's "Crossfade two tracks").
+export function djBlendIn(card) {
+  if (!card || calm(card)) return;
+  card.querySelector('.dj-deck.in')?.animate([{ transform: 'translateX(14px)', opacity: .5 }, { transform: 'none', opacity: 1 }], { duration: 700, easing: OUT });
+  card.querySelector('.dj-x i')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.45)', offset: .4 }, { transform: 'none' }], { duration: 650, easing: POP });
+}
+// Setlists (after the hub's "Vinyl to playlist"): while the songs are being found, the record spins; once the
+// playlist is made it drops into its place in the sidebar. setlistSpin returns a function that stops it.
+export function setlistSpin(disc) {
+  if (!disc || calm(disc)) return () => {};
+  disc.classList.add('spin');
+  const a = disc.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 1600, iterations: Infinity });
+  return () => { disc.classList.remove('spin'); const at = +(a.currentTime || 0) % 1600; a.cancel(); disc.animate([{ transform: `rotate(${at / 1600 * 360}deg)` }, { transform: 'rotate(360deg)' }], { duration: 500, easing: OUT }); };
+}
+export function setlistDrop(disc, target) {
+  if (!disc || calm(disc)) return;
+  const r = disc.getBoundingClientRect(), t = target?.getBoundingClientRect();
+  if (!t?.width) { pop(disc); return; }
+  const g = disc.cloneNode(true); g.classList.add('sl-ghost');
+  Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0, zIndex: 80, pointerEvents: 'none' });
+  document.body.append(g);
+  const dx = t.left + 16 - (r.left + r.width / 2), dy = t.top + t.height / 2 - (r.top + r.height / 2);
+  g.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx * .5}px, ${dy * .5 - 60}px) scale(.6) rotate(200deg)`, opacity: 1, offset: .5 }, { transform: `translate(${dx}px, ${dy}px) scale(.18) rotate(420deg)`, opacity: .2 }], { duration: 850, easing: 'cubic-bezier(.5,0,.3,1)' }).onfinish = () => { g.remove(); bump(target); };
+}
+// Album backlog: each album's "heard" bar fills to where you are; ticking one off stamps it Finished, then it
+// tucks away (after the hub's "Stamp down" and "Stamped badge word").
+export function backlogFill(bars) { resumeFill(bars); }
+export function backlogStamp(tile, then) {
+  if (!tile || calm(tile)) return then?.();
+  const s = document.createElement('i'); s.className = 'bl-stamp'; s.textContent = 'Finished'; s.setAttribute('aria-hidden', 'true');
+  (tile.querySelector('.bl-art') || tile).append(s);
+  s.animate([{ transform: 'rotate(-14deg) scale(2.2)', opacity: 0 }, { transform: 'rotate(-10deg) scale(.92)', opacity: 1, offset: .55 }, { transform: 'rotate(-10deg) scale(1)', opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.3,1.5,.4,1)', fill: 'both' });
+  tile.animate([{ transform: 'none' }, { transform: 'translateY(2px) scale(.985)', offset: .5 }, { transform: 'none' }], { duration: 300, delay: 250 });
+  setTimeout(() => { const a = tile.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(10px) scale(.96)' }], { duration: 320, delay: 0, easing: 'ease-in', fill: 'forwards' }); a.onfinish = () => then?.(); }, 900);
+}

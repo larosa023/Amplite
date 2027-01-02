@@ -319,40 +319,128 @@ index 0000000..292d97d
 +}
 diff --git a/playback/src/amplite_fade.rs b/playback/src/amplite_fade.rs
 new file mode 100644
-index 0000000..f8c76ae
+index 0000000..936d41b
 --- /dev/null
 +++ b/playback/src/amplite_fade.rs
-@@ -0,0 +1,153 @@
-+// Amplite: crossfade between songs.
-+// The file named in AMPLITE_FADE_FILE holds one number, the fade length in seconds (0 = off,
-+// plain gapless). It is read again every second, so the setting changes without a restart.
+@@ -0,0 +1,457 @@
++// Amplite: crossfade between songs, and Auto DJ blends.
++// The file named in AMPLITE_FADE_FILE holds the fade length in seconds (0 = off, plain gapless),
++// optionally followed by an Auto DJ plan for the song playing now:
++//   "<secs> <song uri> <rate> <bpm> <swap>"
++// rate: how fast the ending song plays during the blend so its beat matches the next one (1 = as is),
++// bpm: the next song's tempo (0 = unknown, so its beats aren't lined up), swap: 1 = the bass of the
++// two songs changes over in the middle instead of both playing at once. The plan only counts for the
++// song it names, so an old plan never shapes the wrong blend. It is read again every second.
 +//
 +// How it works: when the next song is already loaded and the current one has `secs` left, its
 +// last seconds are kept back here instead of going to the output. The decoder then reaches the end
 +// at once, the next song starts, and the kept tail is mixed under its first seconds: the old song
 +// fades out while the new one fades in. Nothing waits on the network, and the memory used is the
 +// tail itself (about 350 KB per second of fade).
++//
++// Auto DJ: the tail is played a little faster or slower (easing into it over a second and a half, the
++// way a DJ moves the pitch fader), so both songs run at the same tempo. Once the next song's first
++// beats have been heard, the tail is nudged so its beats land on them. The bass swap keeps two kick
++// drums from playing over each other.
 +use std::path::PathBuf;
 +use std::time::Instant;
 +
 +const RATE: usize = 44_100;
 +const MAX_SECS: f64 = 12.0;
++const HOP: usize = 256; // frames per step when listening for beats (about 6 ms)
++const RAMP_SECS: f64 = 1.5; // how long the tempo takes to change
++const LISTEN_SECS: f64 = 2.0; // how much of the next song is heard before its beats are lined up
++const NUDGE: f64 = 0.06; // the nudge onto the beat: at most 6% faster or slower for a moment
++const NUDGE_EASE: f64 = 0.25; // seconds it takes to get to that speed and back
++const MIN_LINE_UP_SECS: f64 = 8.0; // shorter blends aren't lined up (there'd be no time left to hear it)
++const MAX_RATE: f64 = 0.07; // never more than 7% faster or slower (about a semitone)
++
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct Dj {
++    pub rate: f64,
++    pub bpm: f64,
++    pub swap: bool,
++}
++
++// Listens for beats: the low end (kick drums), how much louder each short step is than the last.
++struct Onsets {
++    lp: f64,
++    acc: f64,
++    n: usize,
++    prev: f64,
++    list: Vec<f32>,
++}
++impl Onsets {
++    fn new() -> Self { Onsets { lp: 0.0, acc: 0.0, n: 0, prev: 0.0, list: Vec::new() } }
++    fn push(&mut self, mono: f64) {
++        self.lp += 0.0211 * (mono - self.lp); // about 150 Hz
++        self.acc += self.lp * self.lp;
++        self.n += 1;
++        if self.n == HOP {
++            let e = self.acc;
++            self.list.push((e - self.prev).max(0.0) as f32);
++            self.prev = e;
++            self.acc = 0.0;
++            self.n = 0;
++        }
++    }
++    // Where the beats fall, as frames after the start (0 up to one beat), and how sure it is (0 to 1).
++    fn phase(&self, period: f64) -> (f64, f64) {
++        let (mut c, mut s, mut sum) = (0.0f64, 0.0f64, 0.0f64);
++        for (k, &o) in self.list.iter().enumerate() {
++            let th = std::f64::consts::TAU * (k * HOP) as f64 / period;
++            c += o as f64 * th.cos();
++            s += o as f64 * th.sin();
++            sum += o as f64;
++        }
++        if sum <= 1e-12 { return (0.0, 0.0); }
++        let at = (s.atan2(c) / std::f64::consts::TAU * period).rem_euclid(period);
++        (at, (c * c + s * s).sqrt() / sum)
++    }
++}
++
++// How far past the last beat, wrapped to half a beat either way.
++fn wrap(x: f64, period: f64) -> f64 {
++    let v = x.rem_euclid(period);
++    if v > period / 2.0 { v - period } else { v }
++}
 +
 +pub struct AmpliteFade {
 +    path: Option<PathBuf>,
 +    last_check: Option<Instant>,
 +    secs: f64,
-+    capturing: Option<u64>, // play request whose end is being kept back
-+    tail: Vec<f32>,         // interleaved stereo samples, ready to mix (f32: half the memory)
-+    mixed: usize,           // samples of the tail already mixed
++    plan: Option<(String, Dj)>, // from the file
++    dj: Option<Dj>,             // the blend being kept or mixed now
++    capturing: Option<u64>,     // play request whose end is being kept back
++    tail: Vec<f32>,             // interleaved stereo samples, ready to mix (f32: half the memory)
++    read: f64,                  // where in the tail the mix is, in frames
++    out: usize,                 // frames of the next song mixed so far
++    lp_in: [f64; 2],            // bass of the next song, per channel (for the swap)
++    lp_out: [f64; 2],           // bass of the tail
++    tail_beat: Option<(f64, f64)>, // where the tail's beats fall (frames), and the beat length in tail frames
++    heard: Option<Onsets>,      // the next song's first seconds, to find its beats
++    nudge: f64,                 // extra speed for lining up the beats
++    nudge_left: usize,
++    nudge_total: usize,
++    #[cfg(test)]
++    trace: Vec<f64>,
 +}
 +
 +impl AmpliteFade {
 +    pub fn new() -> Self {
 +        let path = std::env::var_os("AMPLITE_FADE_FILE").map(PathBuf::from);
-+        let mut f = AmpliteFade { path, last_check: None, secs: 0.0, capturing: None, tail: Vec::new(), mixed: 0 };
++        let mut f = Self::with_path(path);
 +        f.reload();
 +        f
++    }
++
++    fn with_path(path: Option<PathBuf>) -> Self {
++        AmpliteFade {
++            path, last_check: None, secs: 0.0, plan: None, dj: None, capturing: None, tail: Vec::new(), read: 0.0, out: 0,
++            lp_in: [0.0; 2], lp_out: [0.0; 2], tail_beat: None, heard: None, nudge: 0.0, nudge_left: 0, nudge_total: 0,
++            #[cfg(test)]
++            trace: Vec::new(),
++        }
 +    }
 +
 +    fn reload(&mut self) {
@@ -360,13 +448,14 @@ index 0000000..f8c76ae
 +        self.last_check = Some(Instant::now());
 +        let Some(path) = self.path.as_ref() else { return };
 +        let text = std::fs::read_to_string(path).unwrap_or_default();
-+        let secs = text.split_whitespace().next().and_then(|t| t.parse::<f64>().ok()).unwrap_or(0.0);
-+        self.secs = if secs.is_finite() { secs.clamp(0.0, MAX_SECS) } else { 0.0 };
++        let (secs, plan) = parse(&text);
++        self.secs = secs;
++        self.plan = plan;
 +    }
 +
 +    /// Called for each packet of the song that's playing, before it is processed.
 +    /// Returns true while the end of this song is being kept back for the fade.
-+    pub fn should_keep(&mut self, request: u64, position_ms: u32, duration_ms: u32, next_ready: bool) -> bool {
++    pub fn should_keep(&mut self, request: u64, position_ms: u32, duration_ms: u32, next_ready: bool, uri: &str) -> bool {
 +        if self.capturing == Some(request) { return true; }
 +        self.reload();
 +        if self.secs < 0.5 || !next_ready || self.capturing.is_some() || self.mixing() { return false; }
@@ -376,7 +465,9 @@ index 0000000..f8c76ae
 +        self.capturing = Some(request);
 +        self.tail.clear();
 +        self.tail.reserve((self.secs * RATE as f64) as usize * 2);
-+        self.mixed = 0;
++        self.read = 0.0;
++        self.out = 0;
++        self.dj = self.plan.as_ref().filter(|(u, _)| !uri.is_empty() && u == uri).map(|(_, d)| *d);
 +        true
 +    }
 +
@@ -389,31 +480,109 @@ index 0000000..f8c76ae
 +
 +    /// The ending song reached its end: what was kept is mixed into what plays next.
 +    pub fn song_ended(&mut self, request: u64) {
-+        if self.capturing == Some(request) { self.capturing = None; }
++        if self.capturing != Some(request) { return; }
++        self.capturing = None;
++        self.lp_in = [0.0; 2];
++        self.lp_out = [0.0; 2];
++        self.nudge = 0.0;
++        self.nudge_left = 0;
++        self.tail_beat = None;
++        self.heard = None;
++        // Lining up beats needs the next song's tempo and a blend long enough to hear some of it first.
++        if let Some(dj) = self.dj.filter(|d| d.bpm > 0.0) {
++            let frames = self.tail.len() / 2;
++            let beat = 60.0 * RATE as f64 * dj.rate / dj.bpm; // one beat of the tail, in tail frames
++            if frames as f64 >= MIN_LINE_UP_SECS * RATE as f64 * dj.rate {
++                let mut o = Onsets::new();
++                for fr in self.tail.chunks_exact(2) { o.push((fr[0] as f64 + fr[1] as f64) * 0.5); }
++                let (at, sure) = o.phase(beat);
++                if sure > 0.3 { self.tail_beat = Some((at, beat)); self.heard = Some(Onsets::new()); }
++            }
++        }
 +    }
 +
-+    fn mixing(&self) -> bool { self.capturing.is_none() && self.mixed < self.tail.len() }
++    fn mixing(&self) -> bool { self.capturing.is_none() && self.read < (self.tail.len() / 2) as f64 }
++
++    // How fast the tail plays at this moment.
++    fn speed(&self) -> f64 {
++        let base = match self.dj {
++            Some(d) if (d.rate - 1.0).abs() > 1e-4 => 1.0 + (d.rate - 1.0) * smooth(self.out as f64 / (RAMP_SECS * RATE as f64)),
++            _ => 1.0,
++        };
++        if self.nudge_left == 0 { return base; }
++        // Eases to the nudge speed and back, so the pitch never jumps.
++        let ease = NUDGE_EASE * RATE as f64;
++        let (done, left) = ((self.nudge_total - self.nudge_left) as f64, self.nudge_left as f64);
++        base + self.nudge * smooth(done / ease).min(smooth(left / ease))
++    }
++
++    // Once enough of the next song has been heard: how far the tail's beats are from its beats, and a
++    // short change of speed that brings them together.
++    fn line_up(&mut self) {
++        let (Some(dj), Some((tail_at, tail_beat)), Some(h)) = (self.dj, self.tail_beat, self.heard.as_ref()) else { return };
++        let beat = 60.0 * RATE as f64 / dj.bpm; // one beat of the next song, in output frames
++        let (in_at, sure) = h.phase(beat);
++        self.heard = None;
++        if sure < 0.3 { return; }
++        // How far past a beat each one is right now, in tail frames.
++        let past_tail = (self.read - tail_at).rem_euclid(tail_beat);
++        let past_in = (self.out as f64 - in_at).rem_euclid(beat) * dj.rate;
++        let err = wrap(past_tail - past_in, tail_beat);
++        if err.abs() < 0.006 * RATE as f64 { return; } // already within 6 ms
++        // At full speed for most of it, easing in and out: the area under that is the distance to make up.
++        let ease = NUDGE_EASE * RATE as f64;
++        let len = err.abs() / NUDGE + ease;
++        self.nudge = -err.signum() * NUDGE;
++        self.nudge_left = len.round() as usize;
++        self.nudge_total = self.nudge_left;
++    }
 +
 +    /// Called with each processed packet that is about to be heard.
 +    pub fn mix(&mut self, data: &mut [f64]) {
 +        if !self.mixing() { return; }
-+        let frames = (self.tail.len() / 2).max(1) as f64;
-+        for s in data.iter_mut() {
-+            if self.mixed >= self.tail.len() { break; }
-+            let t = ((self.mixed / 2) as f64 / frames).min(1.0);
++        let frames = self.tail.len() / 2;
++        let ft = frames.max(1) as f64;
++        let swap = self.dj.is_some_and(|d| d.swap);
++        let listen = (LISTEN_SECS.max(RAMP_SECS) * RATE as f64) as usize;
++        for fr in data.chunks_exact_mut(2) {
++            let i = self.read.floor() as usize;
++            if i >= frames { break; }
++            let f = self.read - i as f64;
++            let j = (i + 1).min(frames - 1);
++            let t = (self.read / ft).min(1.0);
 +            // Equal power, so the loudness doesn't dip in the middle.
 +            let (fade_in, fade_out) = ((t * std::f64::consts::FRAC_PI_2).sin(), (t * std::f64::consts::FRAC_PI_2).cos());
-+            *s = *s * fade_in + self.tail[self.mixed] as f64 * fade_out;
-+            self.mixed += 1;
++            // The bass changes over between 42% and 58% of the way through.
++            let bass_in = if swap { smooth((t - 0.42) / 0.16) } else { 1.0 };
++            if let Some(h) = self.heard.as_mut() { h.push((fr[0] + fr[1]) * 0.5); }
++            for c in 0..2 {
++                let old = self.tail[2 * i + c] as f64 * (1.0 - f) + self.tail[2 * j + c] as f64 * f;
++                let mut new = fr[c];
++                let mut old2 = old;
++                if swap {
++                    self.lp_in[c] += 0.0283 * (new - self.lp_in[c]); // about 200 Hz
++                    self.lp_out[c] += 0.0283 * (old - self.lp_out[c]);
++                    new = new - self.lp_in[c] * (1.0 - bass_in);
++                    old2 = old - self.lp_out[c] * bass_in;
++                }
++                fr[c] = new * fade_in + old2 * fade_out;
++            }
++            #[cfg(test)]
++            self.trace.push(self.read);
++            self.read += self.speed();
++            if self.nudge_left > 0 { self.nudge_left -= 1; }
++            self.out += 1;
++            if self.out == listen && self.heard.is_some() { self.line_up(); }
 +        }
-+        if self.mixed >= self.tail.len() { self.clear(); }
++        if !self.mixing() { self.clear(); }
 +    }
 +
 +    /// Stop, or a song picked while nothing comes after: the kept tail goes out as it was.
 +    pub fn flush(&mut self) -> Option<Vec<f64>> {
 +        self.capturing = None;
-+        if self.mixed >= self.tail.len() { self.clear(); return None; }
-+        let rest = self.tail[self.mixed..].iter().map(|&x| x as f64).collect();
++        let at = (self.read.ceil() as usize * 2).min(self.tail.len());
++        if at >= self.tail.len() { self.clear(); return None; }
++        let rest = self.tail[at..].iter().map(|&x| x as f64).collect();
 +        self.clear();
 +        Some(rest)
 +    }
@@ -421,8 +590,31 @@ index 0000000..f8c76ae
 +    pub fn clear(&mut self) {
 +        self.capturing = None;
 +        self.tail = Vec::new(); // hand the memory back
-+        self.mixed = 0;
++        self.read = 0.0;
++        self.out = 0;
++        self.dj = None;
++        self.tail_beat = None;
++        self.heard = None;
++        self.nudge_left = 0;
 +    }
++}
++
++fn smooth(x: f64) -> f64 { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) }
++
++// "<secs>" or "<secs> <uri> <rate> <bpm> <swap>". A plan that doesn't read cleanly is left out.
++fn parse(text: &str) -> (f64, Option<(String, Dj)>) {
++    let mut w = text.split_whitespace();
++    let secs = w.next().and_then(|t| t.parse::<f64>().ok()).unwrap_or(0.0);
++    let secs = if secs.is_finite() { secs.clamp(0.0, MAX_SECS) } else { 0.0 };
++    let plan = (|| {
++        let uri = w.next()?;
++        if !uri.starts_with("spotify:") { return None; }
++        let rate = w.next()?.parse::<f64>().ok().filter(|r| r.is_finite() && (r - 1.0).abs() <= MAX_RATE)?;
++        let bpm = w.next()?.parse::<f64>().ok().filter(|b| b.is_finite() && (*b == 0.0 || (40.0..=250.0).contains(b)))?;
++        let swap = match w.next()? { "1" => true, "0" => false, _ => return None };
++        Some((uri.to_string(), Dj { rate, bpm, swap }))
++    })();
++    (secs, plan)
 +}
 +
 +#[cfg(test)]
@@ -430,18 +622,19 @@ index 0000000..f8c76ae
 +    use super::*;
 +
 +    fn fade(secs: &str) -> AmpliteFade {
-+        let path = std::env::temp_dir().join(format!("amplite_fade_test_{secs}.txt"));
++        let path = std::env::temp_dir().join(format!("amplite_fade_test_{}.txt", secs.replace([' ', ':', '.'], "_")));
 +        std::fs::write(&path, secs).unwrap();
-+        AmpliteFade { path: Some(path), last_check: None, secs: 0.0, capturing: None, tail: Vec::new(), mixed: 0 }
++        AmpliteFade::with_path(Some(path))
 +    }
++    const SONG: &str = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";
 +
 +    #[test]
 +    fn keeps_the_end_and_mixes_it_in() {
 +        let mut f = fade("2");
 +        // 60 s song: nothing kept until 2 s are left, and only when the next song is ready.
-+        assert!(!f.should_keep(1, 10_000, 60_000, true));
-+        assert!(!f.should_keep(1, 58_500, 60_000, false));
-+        assert!(f.should_keep(1, 58_000, 60_000, true));
++        assert!(!f.should_keep(1, 10_000, 60_000, true, SONG));
++        assert!(!f.should_keep(1, 58_500, 60_000, false, SONG));
++        assert!(f.should_keep(1, 58_000, 60_000, true, SONG));
 +        f.keep(&vec![1.0; RATE * 2 * 2]); // the last 2 s, all at 1.0
 +        f.song_ended(1);
 +        // The next song (all at 0.0) starts with the old one at full level, fading to nothing.
@@ -456,7 +649,7 @@ index 0000000..f8c76ae
 +        assert!(f.tail.is_empty());
 +        // Equal power: a song at 1.0 fading into another at 1.0 never drops below 1.
 +        let mut g = fade("2");
-+        assert!(g.should_keep(7, 58_000, 60_000, true));
++        assert!(g.should_keep(7, 58_000, 60_000, true, SONG));
 +        g.keep(&vec![1.0; RATE * 4]);
 +        g.song_ended(7);
 +        let mut c = vec![1.0; RATE * 4];
@@ -467,13 +660,124 @@ index 0000000..f8c76ae
 +    #[test]
 +    fn off_short_songs_and_flush() {
 +        let mut f = fade("0");
-+        assert!(!f.should_keep(1, 59_000, 60_000, true));
++        assert!(!f.should_keep(1, 59_000, 60_000, true, SONG));
 +        let mut g = fade("5");
-+        assert!(!g.should_keep(1, 9_000, 12_000, true)); // 12 s song, 5 s fade: too short
-+        assert!(g.should_keep(2, 56_000, 60_000, true));
++        assert!(!g.should_keep(1, 9_000, 12_000, true, SONG)); // 12 s song, 5 s fade: too short
++        assert!(g.should_keep(2, 56_000, 60_000, true, SONG));
 +        g.keep(&[0.5; 100]);
 +        assert_eq!(g.flush().map(|v| v.len()), Some(100));
 +        assert!(!g.mixing());
++    }
++
++    #[test]
++    fn auto_dj_plan_reads_cleanly_and_only_counts_for_its_song() {
++        assert_eq!(parse("08.0\n"), (8.0, None));
++        assert_eq!(parse(&format!("10.0 {SONG} 1.0300 124.00 1\n")).1, Some((SONG.to_string(), Dj { rate: 1.03, bpm: 124.0, swap: true })));
++        assert_eq!(parse(&format!("10.0 {SONG} 1.2000 124.00 1")).1, None); // far too fast
++        assert_eq!(parse(&format!("10.0 {SONG} 1.0300 124.00")).1, None); // cut short while being written
++        assert_eq!(parse(&format!("10.0 {SONG} 1.0300 12x.00 1")).1, None);
++        let mut f = fade(&format!("4 {SONG} 1.0300 124.00 1"));
++        assert!(f.should_keep(1, 56_000, 60_000, true, "spotify:track:0000000000000000000000"));
++        assert_eq!(f.dj, None); // a plan for another song is left alone: a plain crossfade
++        let mut g = fade(&format!("4 {SONG} 1.0300 124.00 1"));
++        assert!(g.should_keep(1, 56_000, 60_000, true, SONG));
++        assert_eq!(g.dj.map(|d| d.rate), Some(1.03));
++    }
++
++    // A click track: a short thump every beat, starting `first` seconds in.
++    fn clicks(secs: f64, bpm: f64, first: f64) -> Vec<f64> {
++        let n = (secs * RATE as f64) as usize;
++        let beat = 60.0 / bpm;
++        let mut v = vec![0.0; n * 2];
++        let mut t = first;
++        while t < secs {
++            let s = (t * RATE as f64) as usize;
++            for k in 0..400.min(n.saturating_sub(s)) {
++                let x = 0.8 * (std::f64::consts::TAU * 60.0 * k as f64 / RATE as f64).sin() * (1.0 - k as f64 / 400.0);
++                v[2 * (s + k)] = x;
++                v[2 * (s + k) + 1] = x;
++            }
++            t += beat;
++        }
++        v
++    }
++
++    fn blend(dj: &str, tail: &[f64], next: &[f64]) -> AmpliteFade {
++        let mut f = fade(&format!("12 {SONG} {dj}"));
++        assert!(f.should_keep(3, 180_000, 192_000, true, SONG));
++        f.keep(tail);
++        f.song_ended(3);
++        let mut n = next.to_vec();
++        for part in n.chunks_mut(4096) { f.mix(part); }
++        f
++    }
++
++    #[test]
++    fn auto_dj_matches_the_tempo() {
++        // The old song is at 120 BPM, the next at 126: played 5% faster, the old song's beats come
++        // every 60/126 s once the tempo has changed.
++        let tail = clicks(12.0, 120.0, 0.1);
++        let f = blend("1.0500 126.00 0", &tail, &vec![0.0; RATE * 2 * 13]);
++        let beat_tail = 60.0 * RATE as f64 / 120.0;
++        let heard: Vec<usize> = (1..24).filter_map(|k| { let at = 0.1 * RATE as f64 + k as f64 * beat_tail; f.trace.iter().position(|&r| r >= at) }).collect();
++        let gaps: Vec<f64> = heard.windows(2).map(|w| (w[1] - w[0]) as f64 / RATE as f64).collect();
++        let want = 60.0 / 126.0;
++        assert!(gaps[5..].iter().all(|g| (g - want).abs() < 0.002), "{gaps:?}");
++        assert!((gaps[0] - 0.5).abs() < 0.02, "the tempo eases in: {gaps:?}");
++        // The whole 12 s tail is played, in less time: 12/1.05 s plus the ease in.
++        let len = f.trace.len() as f64 / RATE as f64;
++        assert!(len > 11.2 && len < 11.75, "{len}");
++    }
++
++    #[test]
++    fn auto_dj_lines_up_the_beats() {
++        // With a hiss on top (the rest of the band), so it isn't only clean clicks.
++        let hiss = |v: &mut Vec<f64>, seed: u64| { let mut x = seed; for s in v.iter_mut() { x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); *s += 0.25 * ((x >> 33) as f64 / (1u64 << 31) as f64 - 0.5); } };
++        for (offset, first_in) in [(0.13, 0.31), (0.37, 0.05), (0.2, 0.2), (0.45, 0.02), (0.01, 0.47)] {
++            let mut tail = clicks(12.0, 120.0, offset);
++            let mut next = clicks(13.0, 123.0, first_in);
++            hiss(&mut tail, (offset * 1000.0) as u64); hiss(&mut next, 7);
++            let f = blend(&format!("{:.4} 123.00 0", 123.0 / 120.0), &tail, &next);
++            let beat_tail = 60.0 * RATE as f64 / 120.0;
++            let beat_in = 60.0 / 123.0;
++            // From halfway through, every beat of the old song lands within 12 ms of one of the new song's.
++            let mut worst: f64 = 0.0;
++            for k in 0..30 {
++                let at = offset * RATE as f64 + k as f64 * beat_tail;
++                let Some(n) = f.trace.iter().position(|&r| r >= at) else { break };
++                let secs = n as f64 / RATE as f64;
++                if secs < 7.0 { continue; }
++                let off = wrap(secs - first_in, beat_in).abs();
++                worst = worst.max(off);
++            }
++            println!("offset {offset}/{first_in}: worst {:.1} ms", worst * 1000.0);
++            assert!(worst < 0.012, "offset {offset}/{first_in}: beats {:.1} ms apart", worst * 1000.0);
++            // The nudge never goes past 6% on top of the tempo change.
++            let fastest = f.trace.windows(2).map(|w| w[1] - w[0]).fold(0.0f64, f64::max);
++            let slowest = f.trace.windows(2).map(|w| w[1] - w[0]).fold(9.0f64, f64::min);
++            assert!(fastest < 123.0 / 120.0 + 0.0601 && slowest > 1.0 - 0.0601, "{slowest} {fastest}");
++        }
++    }
++
++    #[test]
++    fn auto_dj_swaps_the_bass_and_ends_seamlessly() {
++        // Both songs are a steady 50 Hz hum. Before the swap, the hum you hear is the old song's alone.
++        let hum = |secs: f64, amp: f64| -> Vec<f64> { (0..(secs * RATE as f64) as usize).flat_map(|k| { let x = amp * (std::f64::consts::TAU * 50.0 * k as f64 / RATE as f64).sin(); [x, x] }).collect() };
++        let mut f = fade(&format!("10 {SONG} 1.0000 0.00 1"));
++        assert!(f.should_keep(1, 170_000, 180_000, true, SONG));
++        f.keep(&vec![0.0; RATE * 2 * 10]); // old song silent
++        f.song_ended(1);
++        let mut n = hum(11.0, 0.5);
++        let orig = n.clone();
++        for part in n.chunks_mut(4096) { f.mix(part); }
++        let rms = |a: &[f64]| (a.iter().map(|x| x * x).sum::<f64>() / a.len() as f64).sqrt();
++        let at = |s: f64| ((s * RATE as f64) as usize) * 2;
++        // 2 to 3.5 s in (about a third of the way): the new song's bass is held back.
++        assert!(rms(&n[at(2.0)..at(3.5)]) < 0.06, "{}", rms(&n[at(2.0)..at(3.5)]));
++        // Past the swap it comes in, and after the blend the new song is exactly as it was.
++        assert!(rms(&n[at(7.0)..at(8.0)]) > 0.3);
++        assert!(n[at(10.2)..].iter().zip(&orig[at(10.2)..]).all(|(a, b)| (a - b).abs() < 1e-12));
++        assert!(!f.mixing() && f.tail.is_empty());
 +    }
 +}
 diff --git a/playback/src/amplite_pos.rs b/playback/src/amplite_pos.rs
@@ -823,7 +1127,7 @@ index a637f00..dcf5bd6 100644
  pub mod config;
  pub mod convert;
 diff --git a/playback/src/player.rs b/playback/src/player.rs
-index 9c09be5..ee9adb1 100644
+index 9c09be5..24f8980 100644
 --- a/playback/src/player.rs
 +++ b/playback/src/player.rs
 @@ -95,6 +95,12 @@ struct PlayerInternal {
@@ -927,7 +1231,7 @@ index 9c09be5..ee9adb1 100644
 +                            // seconds are kept back to be mixed under the next song's start.
 +                            let amplite_next = !matches!(self.preload, PlayerPreload::None);
 +                            self.amplite_keep = match amplite_at {
-+                                Some(ms) => self.amplite_fade.should_keep(play_request_id, ms, amplite_duration_ms, amplite_next),
++                                Some(ms) => self.amplite_fade.should_keep(play_request_id, ms, amplite_duration_ms, amplite_next, &amplite_uri),
 +                                None => { self.amplite_fade.song_ended(play_request_id); false }
 +                            };
                              self.handle_packet(result, normalisation_factor);

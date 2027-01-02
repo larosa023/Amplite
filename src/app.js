@@ -68,7 +68,7 @@ const AMP_DEFAULTS = {
   scroll: 'normal', time: 'elapsed', opacity: 100, onTop: true, snap: true, corner: 'none', eqOpen: false, plOpen: false, lyricLine: false,
 };
 const EQ_DEFAULTS = { enabled: false, preamp: 0, auto: true, preset: 'flat', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
-const DEFAULTS = { ui: { sideMin: false, lite: false, accent: '', closeToTray: true, startup: 'off', hwAccel: true, taskbar: false, podcasts: false, videos: false, fsVideo: true, discord: false, discordAppId: '', smartShuffle: true, radio: true, remote: false, deskLyrics: false, dlLocked: false, dlSize: 'm', dlLook: 'shadow', dlNext: true, lyrLate: 0, dlKaraoke: true, wavy: true, barStyle: 'wave', tilt: true, pageMove: true, fsViz: 'off', private: false, transOn: false, transTo: '', concerts: null, radar: true }, eq: EQ_DEFAULTS, amp: AMP_DEFAULTS, audio: { bitrate: 320, normalise: false, source: 'auto', hideSpotify: true, fade: 0, fadeAlbum: true, device: '' } };
+const DEFAULTS = { ui: { sideMin: false, lite: false, accent: '', closeToTray: true, startup: 'off', hwAccel: true, taskbar: false, podcasts: false, videos: false, fsVideo: true, discord: false, discordAppId: '', smartShuffle: true, radio: true, remote: false, deskLyrics: false, dlLocked: false, dlSize: 'm', dlLook: 'shadow', dlNext: true, lyrLate: 0, dlKaraoke: true, wavy: true, barStyle: 'wave', tilt: true, pageMove: true, fsViz: 'off', private: false, transOn: false, transTo: '', concerts: null, radar: true }, eq: EQ_DEFAULTS, amp: AMP_DEFAULTS, audio: { bitrate: 320, normalise: false, source: 'auto', hideSpotify: true, fade: 0, fadeAlbum: true, device: '', dj: false, djLen: 'normal' } };
 const BAR_STYLES = [['wave', 'Wave'], ['classic', 'Classic'], ['pill', 'Pill'], ['rail', 'Rail'], ['thin', 'Thin'], ['knob', 'Knob'], ['bars', 'Bars'], ['segments', 'Blocks'], ['dots', 'Dots'], ['dashes', 'Dashes'], ['gradient', 'Gradient'], ['neon', 'Neon'], ['glow', 'Glow'], ['shimmer', 'Shimmer'], ['flow', 'Flow']]; // progress bar styles, Settings → General → Motion
 const clone = o => JSON.parse(JSON.stringify(o));
 const CFG = (() => {
@@ -91,7 +91,7 @@ function setK(k, v) {
   if (k.startsWith('eq.')) applyEq();
   else if (k.startsWith('amp.')) applyAmp();
   else if (k.startsWith('ui.')) applyUI();
-  else if (/^audio\.(fade|device)/.test(k)) PLUS.applyAudioPlus();
+  else if (/^audio\.(fade|device|dj)/.test(k)) { PLUS.applyAudioPlus(); if (D.tab === 'queue') renderQueue(); }
   else if (k.startsWith('audio.')) applyAudio();
   if (k === 'ui.private') PLUS.applyPrivate(true);
   if (k === 'ui.videos') { if (!v) { FS.video?.destroy(); FS.video = null; $('#fsVidBtn')?.setAttribute('hidden', ''); } else if (FS.open) fsVideo(); }
@@ -108,6 +108,8 @@ const ICONS = {
   video: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M10.2 9.3v5.4l4.6-2.7z"/>',
   sample: '<path d="M4 7h7a3 3 0 0 1 3 3v4a3 3 0 0 0 3 3h3M17 14l3 3-3 3"/><circle cx="4" cy="7" r="1.6"/>',
   tempo: '<path d="M9 3.5h6l3.5 17h-13z"/><path d="M12 15l4.5-8"/>',
+  setlist: '<path d="M6 3.5h9l3 3v14H6z"/><path d="M9 9h6M9 12.5h6M9 16h3.5"/>',
+  backlog: '<rect x="3.5" y="8" width="12" height="12" rx="1.5"/><path d="M7 5h10.5a1.5 1.5 0 0 1 1.5 1.5V17M10 2.5h9.5A1.5 1.5 0 0 1 21 4v10"/><circle cx="9.5" cy="14" r="2"/>',
   eyeoff: '<path d="M3 3l18 18M10.6 6.1A9.7 9.7 0 0 1 12 6c5 0 8.5 4.5 9.5 6a16 16 0 0 1-3 3.4M6.6 6.6A16 16 0 0 0 2.5 12c1 1.5 4.5 6 9.5 6 1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   together: '<circle cx="8.5" cy="9" r="3.2"/><circle cx="16.5" cy="10" r="2.6"/><path d="M3 19c.6-3 2.8-4.6 5.5-4.6S13.4 16 14 19M14.6 14.6c2.6-.4 5.6.7 6.4 4.4"/>',
   import: '<path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 16.5v2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2"/>',
@@ -1447,6 +1449,7 @@ async function viewLibrary(el, _arg, alive) {
   el.innerHTML = `<div class="pad lib"><header class="lib-head"><h1>Your library</h1>
       <div class="lib-ctl"><div class="seg st-range">${sec('albums', 'Albums', albums ? al.length : null)}${sec('artists', 'Artists', artists ? ar.length : null)}</div>
       <div class="filter-box">${svg('search')}<input id="libFilter" type="search" placeholder="Filter" autocomplete="off" spellcheck="false"></div>
+      <button class="btn ctl" data-open="backlog:">${svg('backlog')} Backlog</button>
       <select id="libSort" title="Sort"><option value="recent">Recently added</option><option value="name">Name</option>${tab === 'albums' ? '<option value="artist">Artist</option>' : ''}</select></div></header>
     <div class="grid lib-grid" id="libGrid"></div></div>`;
   const sortSel = $('#libSort'); sortSel.value = store.get('libSort:' + tab, 'recent'); if (!sortSel.value) sortSel.value = 'recent';
@@ -1475,7 +1478,13 @@ const smartCtx = () => ({ S, api, store, toast, esc, svg, navigate, pageAll, nor
   isBlocked: PLUS.isBlocked, ratingOf: PLUS.ratingOf, features: PLUS.features, featureOf: PLUS.featureOf });
 async function openSmartPl(id) { (await smartMod()).openSmart(smartCtx(), id); }
 async function openImportPl() { (await import('./importer.js')).openImport({ api, norm, toast, navigate, addToPlaylist, esc, svg, refreshPlaylists: () => loadPlaylists() }); }
-let CONCERTS = null;
+let CONCERTS = null, SETLISTS = null, BACKLOG = null;
+async function backlogMod() {
+  return BACKLOG ||= (await import('./backlog.js')).makeBacklog({ store, toast, esc, svg, img, api, pageAll, histItems, navigate, since: t => sinceStr(t), playContext, addManyToQueue });
+}
+async function setlistsMod() {
+  return SETLISTS ||= (await import('./setlists.js')).makeSetlists({ S, CFG, store, toast, esc, svg, navigate, histItems, setK, api, norm, addToPlaylist, playUris: (u, i) => playUris(u, i), refreshPlaylists: () => loadPlaylists(), isBlocked: PLUS.isBlocked });
+}
 async function concertsMod() {
   return CONCERTS ||= (await import('./concerts.js')).makeConcerts({ S, CFG, store, toast, esc, svg, navigate, histItems, setK, IS_APP, isBlocked: PLUS.isBlocked, since: t => sinceStr(t), openSettings });
 }
@@ -1551,6 +1560,8 @@ const VIEWS = { friends: async (el, _a, alive) => (await import('./friends.js'))
     api, pageAll, norm, img, findDuplicates, editablePlaylists, addToPlaylist, removeFromPlaylist, rewritePlaylist, needsEditPermission,
     toast, esc, svg, store, rateLimited, recKey, sameArtist, since: t => sinceStr(t) }, arg), history: async (el, _a, alive) => (await import('./history.js')).viewHistory(el, { histItems, esc, svg, toast, navigate, resolveRec, playUris, isPrivate: PLUS.isPrivate }, alive),
     concerts: async (el, _a, alive) => (await concertsMod()).view(el, alive), rated: viewRated,
+    setlists: async (el, arg, alive) => (await setlistsMod()).view(el, arg, alive),
+    backlog: async (el, _a, alive) => (await backlogMod()).view(el, alive),
     podcasts: async (el, arg, alive) => { if (!CFG.ui.podcasts) return navigate('home', '', false); (await import('./podcasts.js')).viewPodcasts(el, arg, {
       api, pageAll, img, esc, svg, toast, navigate, startPlayback, togglePlay, store, S, pos, fmt, needsScope, login, onEpisode: f => { PODS.on = f; } }, alive); },
     discover: viewDiscover, releases: viewReleases, library: viewLibrary, playlists: viewPlaylists, home: viewHome, search: viewSearch, liked: viewLiked, playlist: viewPlaylist, album: viewAlbum, artist: viewArtist, stats: viewStats };
@@ -1567,7 +1578,7 @@ async function navigate(name, arg = '', push = true) {
   const typing = name === 'search' && S.cur?.name === 'search'; // new results for the same page just appear
   S.cur = { name, arg };
   dropCover();
-  pill($('.nav'), '.nav-item.active', () => $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === name)));
+  pill($('.nav'), '.nav-item.active', () => $$('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === name || (b.dataset.also || '').split(' ').includes(name))));
   $$('.pl-item').forEach(b => b.classList.toggle('active', name === 'playlist' && b.dataset.id === arg));
   markFolderActive();
   $('#searchWrap').classList.toggle('hidden', name !== 'search');
@@ -1625,7 +1636,7 @@ function card({ kind, id, uri, title, sub, image, round }) {
 function trackRow(t, i, { showAlbum, showArt, removable, li }) {
   if (!t) return `<div class="trow-ph" aria-hidden="true"><i></i><b></b></div>`; // still loading
   const cls = `${t.playable ? '' : ' dim'}${li != null && SEL.li === li && SEL.idx.has(i) ? ' sel' : ''}${S.now?.uri === t.uri ? ' playing' : ''}${PLUS.isBlocked(t) ? ' blocked' : ''}`;
-  const L = li != null ? S.lists[li] : null, tk = L && (L.sort === 'bpm' || L.sort === 'key') ? PLUS.tempoLabel(PLUS.featureOf(t.id)) : '';
+  const L = li != null ? S.lists[li] : null, tk = L && (L.sort === 'bpm' || L.sort === 'key' || L.sort === 'dj') ? PLUS.tempoLabel(PLUS.featureOf(t.id)) : '';
   return `<div class="trow${cls}" draggable="true" data-idx="${i}" data-uri="${esc(t.uri)}">
       <div class="tnum"><span>${i + 1}</span>${S.now?.uri === t.uri ? BARS : ''}${svg('play')}</div>
       <div class="tmain">${showArt && t.album?.image ? `<img src="${esc(t.album.image)}" alt="" loading="lazy" decoding="async">` : ''}
@@ -1717,6 +1728,7 @@ const SORTS = {
   rating: ['Your rating', (a, b) => PLUS.ratingOf(b.uri) - PLUS.ratingOf(a.uri)],
   bpm: ['Tempo (BPM)', (a, b) => (PLUS.featureOf(a.id)?.[0] || 999) - (PLUS.featureOf(b.id)?.[0] || 999)],
   key: ['Key', (a, b) => PLUS.keySort(PLUS.featureOf(a.id)) - PLUS.keySort(PLUS.featureOf(b.id)) || (PLUS.featureOf(a.id)?.[0] || 0) - (PLUS.featureOf(b.id)?.[0] || 0)],
+  dj: ['DJ order', 'whole'], // the whole list at once (see PLUS.djOrder), and it plays in this order
 };
 function listToolsHTML() {
   return `<button class="icon-btn big-shuffle" data-hero-shuffle title="Shuffle play">${svg('shuffle')}</button>
@@ -1738,7 +1750,7 @@ async function applyListSort(key) {
   store.set('sort:' + S.cur?.name, key);
   L.sort = key;
   if (L.pending) { await L.pending; if (S.lists[0] !== L || L.sort !== key) return; } // sorting needs every song
-  if (key === 'bpm' || key === 'key') {
+  if (key === 'bpm' || key === 'key' || key === 'dj') {
     // Tempo and key are looked up the first time (and remembered), then the list sorts.
     const ids = L.orig.map(t => t.id).filter(Boolean), missing = ids.filter(id => !PLUS.featureOf(id)).length;
     if (missing > 40) toast(`Looking up tempo and key for ${missing.toLocaleString()} songs…`);
@@ -1746,7 +1758,8 @@ async function applyListSort(key) {
     if (S.lists[0] !== L || L.sort !== key) return;
   }
   const cmp = SORTS[key]?.[1];
-  L.tracks = cmp ? [...L.orig].sort(cmp) : L.orig;
+  L.tracks = key === 'dj' ? PLUS.djOrder(L.orig) : cmp ? [...L.orig].sort(cmp) : L.orig;
+  if (key === 'dj' && !store.get('djOrderTold')) { store.set('djOrderTold', 1); toast(PLUS.djOn() ? 'Each song now leads into the next by key and tempo. Press play to hear it as a DJ set.' : 'Each song now leads into the next by key and tempo. Turn on Auto DJ in the queue panel to blend them.'); }
   clearSel(); refilter(L); drawList(L, true);
 }
 // Scrolls the open list to the song that's playing.
@@ -1890,12 +1903,12 @@ function playRow(row) { const list = S.lists[+row.closest('.tracks')?.dataset.li
 function playFrom(list, t) {
   if (!t) return;
   if (!t.playable) return toast("This track isn't available.");
-  if (list.context) return playContext(list.context, t.uri);
+  if (list.context && list.sort !== 'dj') return playContext(list.context, t.uri);
   const ok = list.tracks.filter(x => x.playable);
   playUris(ok.map(x => x.uri), ok.indexOf(t));
 }
 function playHero() {
-  if (S.hero?.context) return playContext(S.hero.context);
+  if (S.hero?.context && S.lists[0]?.sort !== 'dj') return playContext(S.hero.context);
   const ok = S.lists[0]?.tracks.filter(x => x.playable) || [];
   if (ok.length) playUris(ok.map(x => x.uri), 0);
 }
@@ -2332,12 +2345,19 @@ async function viewAlbum(el, id, alive) {
   el.innerHTML = hero({
     image: img(al.images), kind: type, title: al.name,
     pin: { type: 'album', id: al.id, uri: al.uri, name: al.name, image: img(al.images, 64) },
+    extra2: `<button class="pin-btn" id="blToggle" title="Albums you mean to get to">${svg('backlog')}<span>Backlog</span></button>`,
     meta: `${artistLinks(al.artists)} · <span title="${esc(relDate(al.release_date))}">${esc((al.release_date || '').slice(0, 4))}</span> · ${tracks.length} song${tracks.length === 1 ? '' : 's'}, ${longDur(total)}${discs > 1 ? ` · ${discs} discs` : ''}`,
   }) + `<div class="pad album-body"><div class="album-main">${trackTable(tracks, { context: al.uri, showAlbum: false, showArt: false })}
       <div class="album-foot"><p>${al.release_date_precision === 'day' ? 'Released ' + esc(relDate(al.release_date)) : esc((al.release_date || '').slice(0, 4))}</p>
         ${al.label ? `<p>${esc(al.label)}</p>` : ''}${(al.copyrights || []).slice(0, 2).map(c => `<p>${c.type === 'P' ? '℗' : '©'} ${esc(String(c.text || '').replace(/^\s*(\(?[cCpP]\)|[©℗])\s*/, ''))}</p>`).join('')}</div></div>
     <aside class="album-side" id="albumYou"></aside></div>
     <div class="pad"><section id="albumMore"></section></div>`;
+  const blb = $('#blToggle');
+  if (blb) backlogMod().then(B => {
+    const paint = () => { const on = B.inList(al.id); blb.classList.toggle('on', on); blb.querySelector('span').textContent = on ? 'In backlog' : 'Backlog'; blb.title = on ? 'Take it out of your album backlog' : 'Add it to your album backlog: albums you mean to get to'; };
+    paint();
+    blb.onclick = () => { if (B.inList(al.id)) { B.drop(al.id); toast(`Took “${al.name}” out of your backlog`); } else { B.add({ ...al, total_tracks: tracks.length }); pop(blb.querySelector('.ic')); } paint(); };
+  });
   // Your plays of this album
   histItems().then(h => {
     const box = $('#albumYou'); if (!box || !alive()) return;
@@ -2864,6 +2884,7 @@ async function viewArtist(el, id, alive) {
       <button class="big-play" data-hero-play title="Play ${esc(ar.name)}">${svg('play')}</button>
       <button class="pin-btn" data-art-shuffle title="Shuffle their popular songs" hidden>${svg('shuffle')}<span>Shuffle</span></button>
       <button class="pin-btn" data-art-radio title="Play their popular songs, then similar artists">${svg('radio')}<span>Radio</span></button>
+      ${IS_APP ? `<button class="pin-btn" data-open="setlists:artist:${esc(ar.name)}" title="Their concerts’ setlists, as playlists">${svg('setlist')}<span>Setlists</span></button>` : ''}
       <button class="pin-btn follow-btn" id="followBtn" disabled>Follow</button>
       <button class="pin-btn ${isPinned(S.heroPin) ? 'on' : ''}" data-pin-toggle title="${isPinned(S.heroPin) ? 'Unpin' : 'Pin to sidebar'}">${svg('pin')}<span>${isPinned(S.heroPin) ? 'Pinned' : 'Pin'}</span></button>
     </div>
@@ -3350,7 +3371,7 @@ async function renderQueue() {
     const slide = reorder(body, '.q-row', { deal: Date.now() - (S.dealAt || 0) < 5000 }); S.dealAt = 0;
     const nowT = d?.currently_playing, next = (d?.queue || []).filter(Boolean);
     body.innerHTML = nowT
-      ? `<div class="q-acts"><button class="pill-btn" data-q-save>${svg('listadd')} Save as playlist</button></div><h4>Now playing</h4>${qRow(nowT, true)}<h4>Next up</h4>${next.length ? next.slice(0, 50).map(t => qRow(t)).join('') : '<p class="muted small-note">Nothing queued.</p>'}
+      ? `<div class="q-acts"><button class="pill-btn" data-q-save>${svg('listadd')} Save as playlist</button></div><h4>Now playing</h4>${qRow(nowT, true)}${IS_APP ? PLUS.djCardHTML() : ''}<h4>Next up</h4>${next.length ? next.slice(0, 50).map(t => qRow(t)).join('') : '<p class="muted small-note">Nothing queued.</p>'}
          <p class="muted small-note">Right-click any song → <b>Add to queue</b>. Songs you queue come back after a restart. Spotify doesn’t let apps reorder or remove them.</p>`
       : '<p class="muted small-note">Start playing something to see what’s up next.</p>';
     slide();
@@ -4635,6 +4656,7 @@ function bindDrawer() {
     if (e.target.closest('#deskLyricsBtn')) return toggleDeskLyrics();
     if (e.target.closest('#transBtn')) return setK('ui.transOn', !CFG.ui.transOn);
     if (e.target.closest('[data-q-save]')) return PLUS.saveQueueAsPlaylist();
+    if (e.target.closest('[data-dj-toggle]')) return PLUS.toggleDj();
     const st = e.target.closest('#infoRate [data-star]');
     if (st && S.now?.uri) { PLUS.rate(S.now, +st.dataset.star); return; }
     const ln = e.target.closest('[data-t]'); if (ln) seek(+ln.dataset.t);
@@ -5411,7 +5433,7 @@ function quickCommands() {
   const now = !!S.now;
   return [
     page('Home', 'home', 'home'), page('Liked Songs', 'liked', 'heart', ['saved', 'favorites']), page('Playlists', 'playlists', 'playlists'), page('Library', 'library', 'library', ['albums', 'following']),
-    page('New releases', 'releases', 'bell'), page('Discover Mix', 'discover', 'sparkle'), page('Stats', 'stats', 'chart', ['history', 'top artists']), page('Timeline', 'timeline', 'clock'), page('History', 'history', 'history', ['song history', 'played', 'recently played']), page('Concerts', 'concerts', 'ticket', ['shows', 'gigs', 'tickets']), page('Top rated', 'rated', 'star', ['ratings', 'stars']), page('Friends', 'friends', 'user'),
+    page('New releases', 'releases', 'bell'), page('Discover Mix', 'discover', 'sparkle'), page('Stats', 'stats', 'chart', ['history', 'top artists']), page('Timeline', 'timeline', 'clock'), page('History', 'history', 'history', ['song history', 'played', 'recently played']), page('Concerts', 'concerts', 'ticket', ['shows', 'gigs', 'tickets']), page('Setlists', 'setlists', 'setlist', ['setlist', 'setlist.fm', 'concert playlist', 'live']), page('Album backlog', 'backlog', 'backlog', ['backlog', 'to listen', 'unfinished albums', 'albums to hear']), page('Top rated', 'rated', 'star', ['ratings', 'stars']), page('Friends', 'friends', 'user'),
     ...(IS_APP ? [cmd('Smart playlists', 'wand', () => openSmartPl(), ['rules', 'auto playlist']), cmd('Import a playlist', 'import', () => openImportPl(), ['youtube', 'apple music']),
       cmd('Listen together', 'together', () => openTogether(), ['friend', 'share', 'party']), cmd(CFG.ui.private ? 'Turn off private listening' : 'Private listening', 'eyeoff', () => setK('ui.private', !CFG.ui.private), ['incognito', 'private session'])] : []), page('Search', 'search', 'search'),
     ...(now ? [cmd(S.now.paused ? 'Play' : 'Pause', S.now.paused ? 'play' : 'pause', togglePlay), cmd('Next song', 'next', next, ['skip']), cmd('Previous song', 'prev', prev, ['back']),
@@ -5818,7 +5840,9 @@ function settingsHTML() {
       + grp('Equalizer', `<div class="eq-wrap">${eqHTML()}</div>`)
       + grp('Between songs (built-in engine)',
         rng('audio.fade', 'Crossfade', 0, 12, 1, ' s', 'The end of each song fades into the start of the next. Off: songs run straight into each other with no gap (gapless), as they always have')
-        + sw('audio.fadeAlbum', 'Not within an album', 'Songs from the same album play straight through, so live albums and albums with linked tracks stay seamless'))
+        + sw('audio.fadeAlbum', 'Not within an album', 'Songs from the same album play straight through, so live albums and albums with linked tracks stay seamless')
+        + sw('audio.dj', 'Auto DJ', 'Blends each song into the next like a DJ: the ending song plays a little faster or slower so both share a tempo, the beats are lined up, and the bass changes over in the middle. Songs whose keys fit get the longest blend. Used instead of the crossfade above. Also in the queue panel')
+        + seg('audio.djLen', 'Auto DJ blend', [['short', 'Short · 8 s'], ['normal', 'Normal · 10 s'], ['long', 'Long · 12 s']], 'For songs that match. Songs that don’t get a short blend'))
       + grp('Output (built-in engine)', `<div class="set-row"><div class="lbl">Play on<small>Your speakers, headphones or another output. Also the headphones button next to the volume. Changes right away, without stopping the music</small></div><div class="ctl"><select id="outSel"><option value="">Windows default</option></select></div></div>`)
       + grp('Quality (built-in engine)',
         seg('audio.bitrate', 'Streaming quality', [[320, 'Very high · 320'], [160, 'High · 160'], [96, 'Normal · 96']], 'Higher sounds better and uses more data. Very high needs Premium.', true)
@@ -5834,7 +5858,9 @@ function settingsHTML() {
           <div class="set-row"><div class="lbl">How far</div><div class="seg ctl" id="ccRadius">${[[40, '25 mi'], [80, '50 mi'], [160, '100 mi'], [320, '200 mi']].map(([v, t]) => `<button data-r="${v}">${t}</button>`).join('')}</div></div>
           <div class="set-row"><div class="lbl">Tell me about new shows<small>A note in Amplite and a Windows notification</small></div><label class="switch ctl"><input type="checkbox" id="ccAlerts" aria-label="Concert alerts"></label></div>
           <div class="set-row"><div class="lbl">Ticketmaster key (optional)<small>Amplite uses Bandsintown’s listings. To use Ticketmaster’s instead, get a free key at <a href="https://developer-acct.ticketmaster.com/user/register" target="_blank" rel="noopener">developer.ticketmaster.com</a> and paste its Consumer Key here</small></div>
-            <div class="ctl"><input class="set-text" id="ccTmKey" placeholder="Consumer Key" spellcheck="false" autocomplete="off" maxlength="64"></div></div>`) : '')
+            <div class="ctl"><input class="set-text" id="ccTmKey" placeholder="Consumer Key" spellcheck="false" autocomplete="off" maxlength="64"></div></div>
+          <div class="set-row"><div class="lbl">setlist.fm key (for Setlists)<small>Turns real concerts’ setlists into playlists. The key is free with a setlist.fm account: sign in at <a href="https://www.setlist.fm/settings/api" target="_blank" rel="noopener">setlist.fm</a>, open Settings → API and ask for a key for personal use</small></div>
+            <div class="ctl"><input class="set-text" id="ccSfKey" placeholder="API key" spellcheck="false" autocomplete="off" maxlength="64"></div></div>`) : '')
       + grp('Discord', sw('ui.discord', 'Show what you’re listening to', 'Your Discord profile shows “Listening to …” with the song, artist and cover while music plays')
         + `<div class="set-row"><div class="lbl">Discord application ID<small>Discord needs an app to show the status under. Create one named <b>Amplite</b> at <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">discord.com/developers/applications</a> → <b>New Application</b>, then copy its <b>Application ID</b> here.</small></div>
           <div class="ctl"><input class="set-text" id="discordId" placeholder="Application ID" spellcheck="false" autocomplete="off" maxlength="22"></div></div>
@@ -5882,6 +5908,7 @@ function syncControls() {
   $$('#ccRadius button').forEach(b => b.classList.toggle('on', +b.dataset.r === (cc.radius || 80)));
   if ($('#ccAlerts')) $('#ccAlerts').checked = cc.alerts !== false;
   if ($('#ccTmKey') && document.activeElement !== $('#ccTmKey')) $('#ccTmKey').value = cc.tmKey || '';
+  if ($('#ccSfKey') && document.activeElement !== $('#ccSfKey')) $('#ccSfKey').value = cc.sfKey || '';
 }
 // The languages lyrics can be translated into, named in your own language.
 const TRANS_LANGS = ['en', 'es', 'fr', 'de', 'it', 'pt', 'nl', 'sv', 'pl', 'tr', 'ru', 'uk', 'ar', 'hi', 'ja', 'ko', 'zh', 'id', 'vi', 'th', 'el', 'he', 'cs', 'ro', 'hu', 'fi', 'da', 'no'];
@@ -6045,6 +6072,7 @@ function bindSettings(root) {
     if (e.target.id === 'transTo') { setK('ui.transTo', e.target.value); return; }
     if (e.target.id === 'outSel') { setK('audio.device', e.target.value); toast(e.target.value ? `Playing on ${e.target.value}` : 'Playing on Windows’ default output'); return; }
     if (e.target.id === 'ccAlerts') { setK('ui.concerts', { radius: 80, ...(CFG.ui.concerts || {}), alerts: e.target.checked }); return; }
+    if (e.target.id === 'ccSfKey') { setlistsMod().then(m => m.saveKey(e.target.value)); return; }
     if (e.target.id === 'ccTmKey') { setK('ui.concerts', { radius: 80, alerts: true, ...(CFG.ui.concerts || {}), tmKey: e.target.value.trim() }); CONCERTS?.reset(); toast(e.target.value.trim() ? 'Concerts will come from Ticketmaster' : 'Concerts will come from Bandsintown'); return; }
     if (!e.target.closest('#taOn, #taRow')) return;
     const cur = { day: 'snow', night: 'midnight', dayAt: '07:00', nightAt: '19:00', ...(CFG.ui.themeAuto || {}) };

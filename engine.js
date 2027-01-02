@@ -74,9 +74,16 @@ class Engine {
   get fadeFile() { return path.join(app.getPath('userData'), 'engine', 'fade.txt'); }
   // Crossfade length in seconds (0 = off: songs still run straight into each other, gapless).
   // The patched engine re-reads it every second (see amplite_fade.rs), so no restart is needed.
-  setFade(secs) {
+  // With Auto DJ, a plan for the song playing now goes after it: how fast it plays during the blend (so its
+  // beat matches the next song's), the next song's tempo (0 = unknown) and whether the bass swaps over.
+  setFade(secs, dj = null) {
     const v = Math.max(0, Math.min(12, Number(secs) || 0));
-    try { fs.mkdirSync(path.dirname(this.fadeFile), { recursive: true }); writeInPlace(this.fadeFile, v.toFixed(1).padStart(4, '0') + '\n'); } catch (e) { this.log('fade write failed: ' + e.message); }
+    let line = v.toFixed(1).padStart(4, '0');
+    if (dj && /^spotify:(track|episode):[A-Za-z0-9]{22}$/.test(dj.uri || '')) {
+      const rate = Math.max(0.93, Math.min(1.07, Number(dj.rate) || 1)), bpm = Number(dj.bpm) >= 40 && Number(dj.bpm) <= 250 ? Number(dj.bpm) : 0;
+      line += ` ${dj.uri} ${rate.toFixed(4)} ${bpm.toFixed(2).padStart(6, '0')} ${dj.swap ? 1 : 0}`;
+    }
+    try { fs.mkdirSync(path.dirname(this.fadeFile), { recursive: true }); writeInPlace(this.fadeFile, line + '\n'); } catch (e) { this.log('fade write failed: ' + e.message); }
   }
   get beatFile() { return path.join(app.getPath('userData'), 'engine', 'beat.txt'); }
   // Whether the engine sends what the music looks like (amplite_beat.rs). Only while something on screen shows it.
