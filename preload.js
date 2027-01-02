@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('amplite', {
   ampWindow: opts => ipcRenderer.send('amp-window', opts),
   setEq: eq => ipcRenderer.send('eq-set', eq),
   engineFade: secs => ipcRenderer.send('engine-fade', Number(secs) || 0),
+  engineBeat: on => ipcRenderer.send('engine-beat', !!on),
   engineDevice: name => ipcRenderer.send('engine-device', String(name || '')),
   engineDevices: () => ipcRenderer.invoke('engine-devices'),
   extras: (action, args) => ipcRenderer.invoke('extras', action, args),

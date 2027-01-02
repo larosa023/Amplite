@@ -2,6 +2,16 @@ import { roll } from './motion.js';
 // "What's new" after an update: the notes for every version since the one you last saw.
 // Newest first. Each item: [text, optional page to open].
 export const NOTES = {
+  '1.49.0': [
+    ['The full-screen visuals and the Mini Amp’s bars now move to the music itself: bass, drums and treble, in time with what you hear. In full screen, press V to pick a visual. This works when Amplite’s built-in player is playing. On your phone or another speaker, they move on their own as before'],
+    ['Every update now has to pass a full set of checks before it reaches you: playing, skipping, the queue, lyrics, crossfade, podcasts, the sleep timer and every page in every look'],
+    ['Fixed: with crossfade on, the sleep timer’s End of this song never stopped the music'],
+    ['Fixed: turning the volume down or muting during a crossfade now quiets the song that’s fading out too'],
+    ['Fixed: crossfade now notices when you change what plays next, so songs from the same album still run straight together'],
+    ['Fixed: a song you queued could be missing after a restart if the playlist you were playing also had it'],
+    ['Fixed: in full screen, songs without lyrics sit in the middle again, and the buttons no longer cover Up next'],
+    ['Fixed: rating a song for the first time shows its stars in the list right away'],
+  ],
   '1.48.0': [
     ['Three new extras in Settings → General → Extra features. Each stays off until you switch it on, and while it’s off nothing of it loads or runs'],
     ['Podcasts: a Podcasts page in the sidebar where you follow shows and find new ones. Every episode picks up where you stopped, in Amplite or on your phone'],

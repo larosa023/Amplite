@@ -12,7 +12,26 @@ on:
 permissions:
   contents: write
 jobs:
+  # Plays, skips, queues, reads lyrics and so on in the real app against a pretend Spotify (test/).
+  # If anything fails, nothing is built or released.
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Check the app
+        run: node test/run.js
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-checks
+          path: test-fail-*.png
+          if-no-files-found: ignore
   build:
+    needs: check
     runs-on: windows-latest
     env:
       EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
@@ -43,6 +62,8 @@ jobs:
           for p in ../patches/*.patch; do git apply "$p"; done
           # Smaller, faster engine: full LTO, single codegen unit, symbols stripped.
           export CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_STRIP=symbols
+          # The engine's own checks: equalizer, volume, crossfade, position and beat.
+          cargo test -p librespot-playback --locked --no-default-features --features "native-tls,rodio-backend" amplite
           cargo build --release --locked --no-default-features --features "native-tls,rodio-backend"
           mkdir -p ../bin && cp target/release/librespot.exe ../bin/
       - name: Brand engine (name + icon in the Windows volume mixer)

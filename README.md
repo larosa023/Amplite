@@ -161,7 +161,7 @@ Every push to `main` builds the installer on GitHub Actions and publishes it as 
 - Development mode allows up to 5 users, each added under User Management.
 - Track lists only load for playlists you own or collaborate on. Other playlists still play.
 - Search returns up to 10 results per request, so Amplite asks for more pages when you open one kind or press *Show more*.
-- The mini amp visualizer is animated. The audio is DRM-protected, so it can't be analyzed.
+- The Mini Amp's bars and the full-screen visuals follow the music when Amplite's built-in player is playing. When it plays on your phone, a speaker or the web player, Amplite can't read the sound, so they move on their own.
 
 ## Project layout
 

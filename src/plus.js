@@ -154,6 +154,7 @@ export function noteQueued(tracks) {
   for (const t of tracks) if (t?.uri) mine().push({ uri: t.uri, name: t.name || '' });
   if (mine().length > 100) mine().splice(0, mine().length - 100);
   saveQ();
+  clearTimeout(Q.fadeT); Q.fadeT = setTimeout(() => { if (C.S.now && C.useEngine()) fadeForNext(C.S.now); }, 500); // what comes next has changed
 }
 function queueSongPlayed(uri) {
   const q = mine(), i = q.findIndex(x => x.uri === uri);
@@ -168,7 +169,9 @@ export async function restoreQueue({ ask = false } = {}) {
   const go = async () => {
     await C.sleep(1500);
     const cur = await C.api('/me/player/queue', { bg: true }).catch(() => null);
-    const there = new Set((cur?.queue || []).map(t => t?.uri));
+    // Queued songs come first in Spotify's answer, then the rest of the playlist. A song further down that is
+    // only there because the playlist has it too isn't queued.
+    const there = new Set((cur?.queue || []).slice(0, q.length).map(t => t?.uri));
     let n = 0;
     for (const x of q.slice(0, 50)) {
       if (there.has(x.uri) || x.uri === C.S.now?.uri) continue;
@@ -195,23 +198,34 @@ export async function saveQueueAsPlaylist() {
 }
 
 /* ---------------- crossfade and output ---------------- */
-let fadeNow = -1;
+let fadeNow = -1, held = false;
 export const fadeSecs = () => (fadeNow > 0 ? fadeNow : 0);
 function setFade(v) { if (!C.IS_APP || v === fadeNow) return; fadeNow = v; window.amplite.engineFade(v); }
 export function applyAudioPlus() {
   if (!C.IS_APP) return;
-  setFade(+C.CFG.audio.fade || 0);
+  setFade(held ? 0 : +C.CFG.audio.fade || 0);
   window.amplite.engineDevice(C.CFG.audio.device || '');
   paintOutBtn();
 }
 // Songs on the same album are meant to run into each other, so they don't fade (when that's on).
+export function holdFade(on) {
+  if (on === held) return;
+  held = on;
+  if (on) setFade(0); else if (C.S.now && C.useEngine()) fadeForNext(C.S.now); else setFade(+C.CFG.audio.fade || 0);
+}
 async function fadeForNext(n) {
-  const secs = +C.CFG.audio.fade || 0;
+  const secs = held ? 0 : +C.CFG.audio.fade || 0;
   if (!secs || !C.CFG.audio.fadeAlbum || !n?.album?.id) return setFade(secs);
   const d = await C.api('/me/player/queue', { bg: true }).catch(() => null);
-  if (C.S.now?.uri !== n.uri) return;
+  if (C.S.now?.uri !== n.uri || held) return;
   const nx = (d?.queue || []).find(t => t && t.uri !== n.uri);
   setFade(nx?.album?.id && nx.album.id === n.album.id ? 0 : secs);
+}
+// What's next can change while a song plays (shuffle, your phone, the queue): look once more shortly before the fade.
+export function nearEnd(n, left) {
+  const secs = +C.CFG.audio.fade || 0;
+  if (!secs || !C.CFG.audio.fadeAlbum || n.paused || left > secs * 1000 + 14000 || left < secs * 1000 + 2500 || Q.looked === n.uri || !C.useEngine()) return;
+  Q.looked = n.uri; fadeForNext(n);
 }
 export function paintOutBtn() {
   const b = $('#outBtn'); if (!b) return;
@@ -314,7 +328,7 @@ export function allowOnce(uri) { SK.allow = uri; }
 export function onSong(n) {
   paintRateBtn();
   if (!n?.uri || n.source === 'saved') return;
-  queueSongPlayed(n.uri);
+  queueSongPlayed(n.uri); Q.looked = '';
   if (C.useEngine()) fadeForNext(n);
   // A blocked song that started anyway (from a playlist, an album, Spotify's own autoplay): skip it.
   if (isBlocked(n) && SK.allow !== n.uri && !n.paused) {

@@ -648,6 +648,7 @@ ipcMain.on('engine-restart', (_e, opts) => engine.restart(opts || {}));
 ipcMain.on('engine-stop', () => engine.stop());
 ipcMain.on('eq-set', (_e, eq) => engine.setEq(eq));
 ipcMain.on('engine-fade', (_e, secs) => engine.setFade(+secs));
+ipcMain.on('engine-beat', (_e, on) => { engine.beatOn = !!on; engine.setBeat(!!on); });
 ipcMain.on('engine-device', (_e, name) => engine.setDevice(typeof name === 'string' ? name : ''));
 ipcMain.handle('engine-devices', () => engine.listDevices());
 // Lyrics translation, playlist import, concerts and tempo: web lookups the page can't make itself.

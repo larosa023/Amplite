@@ -1,5 +1,6 @@
 import { glassDrop } from './glassdrop.js';
 import * as PLUS from './plus.js';
+import * as BEAT from './beat.js';
 import { navArrive, strikeOut, stagger, pop, bellRing, followFill, heartFly, menuGrow, rowShine, shuffleCross, skipSlide, tileFlip, ampDock, BARS, calm, binDrop, dropIn, flapFlip, keyLight, seekBubble, skinFlicker, vizSwitch, volRing, bump, cascade, flipRows, folderOpen, moonSet, panelSlide, sleepCount, tuck, copied, coverSpot, doneCheck, drain, dropCover, eqRise, eqShape, fillIn, flipIn, handoff, headliner, heading, heart, initRipple, letGo, pinSlide, unfold, initScrollNames, initTilt, joinPlaylist, landCover, leave, pageIn, pill, pinPop, playPause, queueDrop, radioRings, reconnect, rememberCover, reorder, repeatSpin, riseFull, rollIn, shake, sing, sinkFull, slideArt, wordTimes, speaker, undoRing, wash, wipe } from './motion.js';
 import { LOOKS, lookById, fontsUrl, lookStats, paintNp, paintTick, paintQueue, paintCarousel, homeHero, wallAlbums, dayInfo } from './looks.js';
 // Amplite — a lightweight Spotify player
@@ -805,6 +806,7 @@ function applyAudio() {
 }
 function initEngine() {
   window.amplite.onEngine(st => {
+    if (st.beat) { BEAT.feed(st.beat); return; }
     if (st.pos) { S.engPos = { uri: st.pos.uri, ms: st.pos.ms, ts: performance.now() - Math.max(0, Math.min(1000, Date.now() - st.pos.at)) }; heardAt(); return; }
     const was = S.engine?.state;
     S.engine = st;
@@ -1073,7 +1075,7 @@ async function cycleRepeat() {
   }
 }
 function ampRepeat(on) {
-  S.ampRep = on ? S.now?.uri || null : null;
+  S.ampRep = on ? S.now?.uri || null : null; holdFade();
   if (S.now) S.now.repeat = on ? 2 : 0;
   updatePlayerUI();
   if (on && !store.get('ampRepTold')) { store.set('ampRepTold', 1); toast('Repeating this song. Spotify won’t repeat here, so Amplite starts it again for you.'); }
@@ -1136,7 +1138,10 @@ function fadeLevel(f) {
   // Other devices go through Spotify, which limits requests: about one step a second is enough.
   if (S.now?.source === 'remote' && !onEngineDev() && (f === 1 || f === 0 || Date.now() - fadeSentAt > 1000)) { fadeSentAt = Date.now(); volWant = Math.round(v * 100); pushVolume(); }
 }
+// Stopping after this song, or repeating it with Amplite's own repeat, needs the song to play to its real end.
+const holdFade = () => PLUS.holdFade(SLEEP?.kind === 'song' || !!S.ampRep);
 function renderSleep(left) {
+  holdFade();
   const b = $('#sleepBtn'); if (!b) return;
   b.classList.toggle('on', !!left); b.querySelector('.sleep-left').textContent = left || '';
   if (/^[123]s$/.test(left || '')) sleepCount(b.querySelector('.sleep-left'));
@@ -1316,6 +1321,8 @@ function markPlaying() {
 }
 const TB = {};
 function tickBar() {
+  wantBeat();
+  if (S.now) PLUS.nearEnd(S.now, S.now.duration - pos());
   // The next line is due before the regular tick comes round: be there on time.
   if (S.now && !S.now.paused && !TB.soon) {
     const p = lyrPos() + LYR_LEAD, next = [LK.lyrId === S.now.id ? LK.lines : [], D.cur === S.now.id ? D.lines : []].map(l => l.find(x => x.t > p)?.t ?? Infinity), ms = Math.min(...next) - p;
@@ -4471,7 +4478,7 @@ async function fsViz(name) {
   $('#fsVizBtn').classList.toggle('on', m !== 'off');
   if (m === 'off' && !FS.viz) return;
   const v = await import('./visuals.js'); if (!FS.open) return;
-  FS.viz ||= v.makeVisuals($('#fsViz'));
+  FS.viz ||= v.makeVisuals($('#fsViz'), BEAT.makeReader(beatLate));
   FS.viz.set(m); FS.viz.play(!!S.now && !S.now.paused); fsVizColor();
   if (name) { const el = $('#fsVizName'); el.textContent = v.VISUALS.find(x => x[0] === m)[1]; el.getAnimations().forEach(a => a.cancel()); el.animate([{ opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .75 }, { opacity: 0 }], 1800); }
 }
@@ -5251,7 +5258,16 @@ async function fitAmp(useCorner = false) {
   window.amplite.ampWindow({ opacity: CFG.amp.opacity / 100, onTop: CFG.amp.onTop, snap: CFG.amp.snap, corner: useCorner && CFG.amp.corner !== 'none' ? CFG.amp.corner : null, clamp: true });
 }
 
-// Simulated spectrum (Spotify's DRM audio can't be analysed in the browser).
+// The Mini Amp's bars and the full-screen visuals follow the real sound when Amplite's own player is playing
+// (beat.js). Playing anywhere else there's no sound to read, so the bars make up their own movement.
+const beatLate = () => +CFG.ui.lyrLate || 0, ampBeat = BEAT.makeReader(beatLate);
+let beatOn = false, beatT = 0;
+function wantBeat() {
+  const seen = (FS.open && !mainHidden() && CFG.ui.fsViz !== 'off') || (CFG.amp.viz !== 'off' && vizWanted());
+  const on = IS_APP && onEngineDev() && !S.now.paused && seen;
+  if (on) { clearTimeout(beatT); beatT = 0; if (!beatOn) { beatOn = true; window.amplite.engineBeat(true); } }
+  else if (beatOn && !beatT) beatT = setTimeout(() => { beatT = 0; beatOn = false; BEAT.forget(); window.amplite.engineBeat(false); }, 2500);
+}
 const V = { h: new Float32Array(19), pk: new Float32Array(19), tg: new Float32Array(19), lastT: 0, lastTxt: 0, lastMarq: 0, lastFrame: 0, off: 0, text: '', idle: false };
 let vizId = 0, vizRunning = false;
 const vizWanted = () => ampOpen() || (S.ampPreview && !mainHidden());
@@ -5336,7 +5352,9 @@ function drawAmp() {
     g.addColorStop(1, cs.getPropertyValue('--a-hi').trim() || '#f20');
     S.vizGrad = g; S.vizPeak = cs.getPropertyValue('--a-text').trim() || '#fff';
   }
-  if (playing && t - V.lastT > 70) {
+  const real = playing ? ampBeat(t) : null;
+  if (real) for (let i = 0; i < N; i++) { const q = i * (BEAT.BANDS - 1) / Math.max(1, N - 1), a = Math.floor(q); V.h[i] = real.v[a] + ((real.v[a + 1] ?? real.v[a]) - real.v[a]) * (q - a); } // already smoothed
+  else if (playing && t - V.lastT > 70) {
     V.lastT = t;
     const s = t / 1000, beat = Math.pow(Math.max(0, Math.sin(s * Math.PI * 4.1)), 6);
     for (let i = 0; i < N; i++) {
@@ -5346,7 +5364,7 @@ function drawAmp() {
   }
   let energy = 0;
   for (let i = 0; i < N; i++) {
-    V.h[i] += playing ? (V.tg[i] - V.h[i]) * 0.3 : -V.h[i] * 0.12;
+    if (!real) V.h[i] += playing ? (V.tg[i] - V.h[i]) * 0.3 : -V.h[i] * 0.12;
     V.pk[i] = V.h[i] > V.pk[i] ? V.h[i] : Math.max(0, V.pk[i] - 0.008);
     energy += V.h[i] + V.pk[i];
   }
@@ -6267,7 +6285,7 @@ async function boot() {
   applyUI();
   PLUS.initPlus({ S, CFG, setK, store, api, toast, esc, svg, img, navigate, addToPlaylist, refreshPlaylists: () => loadPlaylists(), sleep, skip: skipQuiet, queueDrop,
     useEngine, IS_APP, onQueue: () => { if (D.tab === 'queue') setTimeout(renderQueue, 400); },
-    onRating: () => { PLUS.paintRateBtn(); const r = $('#infoRate'); if (r && S.now?.uri) r.innerHTML = PLUS.starsHTML(PLUS.ratingOf(S.now.uri)); for (const row of $$('.tracks .trow[data-uri]')) { const b = row.querySelector('.t-rate'); if (b) b.outerHTML = rateChip(row.dataset.uri); } },
+    onRating: () => { PLUS.paintRateBtn(); const r = $('#infoRate'); if (r && S.now?.uri) r.innerHTML = PLUS.starsHTML(PLUS.ratingOf(S.now.uri)); for (const row of $$('.tracks .trow[data-uri]')) { const b = row.querySelector('.t-rate'), chip = rateChip(row.dataset.uri); if (b) b.outerHTML = chip; else if (chip) { const d = row.querySelector('.tdur'), bpm = d?.querySelector('.t-bpm'); bpm ? bpm.insertAdjacentHTML('afterend', chip) : d?.insertAdjacentHTML('afterbegin', chip); } } },
     onBlocks: () => {
       const b = $('#blkBox'); if (b) b.innerHTML = PLUS.blocksHTML();
       for (const row of $$('.tracks .trow[data-uri]')) {

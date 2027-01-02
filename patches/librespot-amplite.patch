@@ -1,3 +1,195 @@
+diff --git a/playback/src/amplite_beat.rs b/playback/src/amplite_beat.rs
+new file mode 100644
+index 0000000..904f2c4
+--- /dev/null
++++ b/playback/src/amplite_beat.rs
+@@ -0,0 +1,186 @@
++// Amplite: what the music looks like, for the full-screen visuals and the Mini Amp's bars.
++// Off unless the file named in AMPLITE_BEAT_FILE says 1, which the app does only while something that
++// shows it is on screen; while off, this does nothing at all.
++//
++// 43 times a second the sound is split into 19 bands from bass to treble, each 0 to 63, measured against how
++// loud the song has been lately, so a quiet song moves as much as a loud one. It's taken before the
++// volume slider. Goes to stdout as "AMPLITE_BEAT <ms>:<19 characters> …", where ms is how long until
++// that moment is heard (the output keeps about half a second queued).
++use std::f32::consts::PI;
++use std::io::Write;
++use std::path::PathBuf;
++use std::time::{Duration, Instant};
++
++const RATE: f32 = 44_100.0;
++const N: usize = 2048;
++const HOP: usize = 1024;
++pub const BANDS: usize = 19;
++const LOW: f32 = 40.0;
++const HIGH: f32 = 16_000.0;
++const RANGE_DB: f32 = 34.0;
++
++pub struct AmpliteBeat {
++    path: Option<PathBuf>,
++    last_check: Option<Instant>,
++    on: bool,
++    buf: Vec<f32>, // the latest N mono samples, then what has arrived since
++    window: Vec<f32>,
++    top_db: f32, // the loudest band lately
++    fresh: Vec<(usize, String)>, // frames between this moment and the end of the packet, levels
++    ready: Vec<(Instant, String)>,
++}
++
++impl AmpliteBeat {
++    pub fn new() -> Self {
++        let path = std::env::var_os("AMPLITE_BEAT_FILE").map(PathBuf::from);
++        let window = (0..N).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f32 / N as f32).cos()).collect();
++        AmpliteBeat { path, last_check: None, on: false, buf: vec![0.0; N], window, top_db: -40.0, fresh: Vec::new(), ready: Vec::new() }
++    }
++
++    fn reload(&mut self) {
++        if self.last_check.is_some_and(|t| t.elapsed().as_millis() < 250) { return; }
++        self.last_check = Some(Instant::now());
++        let Some(path) = self.path.as_ref() else { return };
++        self.on = std::fs::read(path).is_ok_and(|b| b.first() == Some(&b'1'));
++        if !self.on { self.ready.clear(); self.fresh.clear(); }
++    }
++
++    /// Each packet on its way to the output, before the volume slider.
++    pub fn listen(&mut self, data: &[f64]) {
++        if self.path.is_none() { return; }
++        self.reload();
++        if !self.on { return; }
++        self.fresh.clear();
++        let frames = data.len() / 2;
++        for (i, f) in data.chunks_exact(2).enumerate() {
++            self.buf.push((f[0] + f[1]) as f32 * 0.5);
++            if self.buf.len() >= N + HOP {
++                self.buf.drain(..HOP);
++                let levels = self.levels();
++                self.fresh.push((frames - i - 1 + HOP / 2, levels));
++            }
++        }
++    }
++
++    /// Once the packet is queued: `waiting_ms` is how long until its end is heard.
++    pub fn sent(&mut self, waiting_ms: u64) {
++        if !self.on { return; }
++        let now = Instant::now();
++        for (before_end, levels) in self.fresh.drain(..) {
++            let ms = waiting_ms.saturating_sub((before_end as f32 * 1000.0 / RATE) as u64);
++            self.ready.push((now + Duration::from_millis(ms), levels));
++        }
++        // A few at a time, unless one is needed soon.
++        let Some(first) = self.ready.first() else { return };
++        if self.ready.len() < 6 && first.0.saturating_duration_since(now).as_millis() > 220 { return; }
++        let line: Vec<String> = self.ready.drain(..).map(|(at, l)| format!("{}:{l}", at.saturating_duration_since(now).as_millis())).collect();
++        let _ = writeln!(std::io::stdout(), "AMPLITE_BEAT {}", line.join(" "));
++    }
++
++    fn levels(&mut self) -> String {
++        let mut re: Vec<f32> = self.buf[..N].iter().zip(&self.window).map(|(s, w)| s * w).collect();
++        let mut im = vec![0.0f32; N];
++        fft(&mut re, &mut im);
++        let edge = |b: usize| LOW * (HIGH / LOW).powf(b as f32 / BANDS as f32);
++        let mut db = [0.0f32; BANDS];
++        for (b, out) in db.iter_mut().enumerate() {
++            let lo = (edge(b) * N as f32 / RATE).round() as usize;
++            let hi = ((edge(b + 1) * N as f32 / RATE).round() as usize).max(lo + 1);
++            let power: f32 = (lo..hi).map(|k| re[k] * re[k] + im[k] * im[k]).sum::<f32>() / (N as f32 * N as f32 / 16.0);
++            // Music gets weaker toward the treble: lift it so the right-hand bars move too.
++            *out = 10.0 * (power + 1e-12).log10() + b as f32 * 1.1;
++        }
++        let peak = db.iter().copied().fold(f32::MIN, f32::max);
++        // Up quickly, down about 2.5 dB a second, never so far that hiss fills the bars.
++        self.top_db = if peak > self.top_db { self.top_db + (peak - self.top_db) * 0.5 } else { (self.top_db - 0.06).max(peak).max(-52.0) };
++        db.iter().map(|d| {
++            let v = ((d - self.top_db + RANGE_DB) / RANGE_DB).clamp(0.0, 1.0);
++            (b'0' + (v * 63.0).round() as u8) as char
++        }).collect()
++    }
++}
++
++fn fft(re: &mut [f32], im: &mut [f32]) {
++    let n = re.len();
++    let mut j = 0;
++    for i in 1..n {
++        let mut bit = n >> 1;
++        while j & bit != 0 { j ^= bit; bit >>= 1; }
++        j |= bit;
++        if i < j { re.swap(i, j); im.swap(i, j); }
++    }
++    let mut len = 2;
++    while len <= n {
++        let (wr, wi) = ((-2.0 * PI / len as f32).cos(), (-2.0 * PI / len as f32).sin());
++        for start in (0..n).step_by(len) {
++            let (mut cr, mut ci) = (1.0f32, 0.0f32);
++            for k in start..start + len / 2 {
++                let m = k + len / 2;
++                let (tr, ti) = (re[m] * cr - im[m] * ci, re[m] * ci + im[m] * cr);
++                (re[m], im[m]) = (re[k] - tr, im[k] - ti);
++                re[k] += tr;
++                im[k] += ti;
++                (cr, ci) = (cr * wr - ci * wi, cr * wi + ci * wr);
++            }
++        }
++        len <<= 1;
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn beat(name: &str, on: &str) -> AmpliteBeat {
++        let path = std::env::temp_dir().join(format!("amplite_beat_test_{name}.txt"));
++        std::fs::write(&path, on).unwrap();
++        AmpliteBeat { path: Some(path), ..AmpliteBeat::new() }
++    }
++    fn tone(freq: f32, amp: f64, frames: usize) -> Vec<f64> {
++        (0..frames).flat_map(|i| { let s = (2.0 * PI * freq * i as f32 / RATE).sin() as f64 * amp; [s, s] }).collect()
++    }
++    fn last(b: &AmpliteBeat) -> Vec<u8> { b.fresh.last().unwrap().1.bytes().map(|c| c - b'0').collect() }
++
++    #[test]
++    fn bass_goes_left_and_treble_goes_right() {
++        let mut b = beat("bands", "1");
++        b.listen(&tone(60.0, 0.5, 20_000));
++        let v = last(&b);
++        assert_eq!(v.len(), BANDS);
++        assert!(v[1] > 45 && v[12] < 8, "{v:?}");
++        let mut t = beat("bands", "1");
++        t.listen(&tone(8_000.0, 0.5, 20_000));
++        let v = last(&t);
++        assert!(v[1] < 8 && v[16] > 45, "{v:?}");
++    }
++
++    #[test]
++    fn quiet_songs_move_as_much_as_loud_ones_and_silence_is_flat() {
++        for amp in [0.9, 0.02] {
++            let mut b = beat("agc", "1");
++            for _ in 0..40 { b.listen(&tone(100.0, amp, 4096)); }
++            assert!(*last(&b).iter().max().unwrap() > 52, "{amp} {:?}", last(&b));
++        }
++        let mut s = beat("agc", "1");
++        s.listen(&vec![0.0; 40_000]);
++        assert!(last(&s).iter().all(|&v| v == 0));
++    }
++
++    #[test]
++    fn does_nothing_when_off() {
++        let mut b = beat("off", "0");
++        b.listen(&tone(100.0, 0.5, 20_000));
++        b.sent(500);
++        assert!(b.fresh.is_empty() && b.ready.is_empty());
++    }
++
++    #[test]
++    fn says_when_each_moment_is_heard() {
++        let mut b = beat("when", "1");
++        b.listen(&tone(100.0, 0.5, HOP + 10));
++        assert_eq!(b.fresh.len(), 1);
++        b.sent(600); // held back: nothing is needed for a while
++        let ms = b.ready[0].0.saturating_duration_since(Instant::now()).as_millis();
++        assert!((580..=590).contains(&ms), "{ms}");
++    }
++}
 diff --git a/playback/src/amplite_eq.rs b/playback/src/amplite_eq.rs
 new file mode 100644
 index 0000000..292d97d
@@ -286,10 +478,10 @@ index 0000000..f8c76ae
 +}
 diff --git a/playback/src/amplite_pos.rs b/playback/src/amplite_pos.rs
 new file mode 100644
-index 0000000..7a8ce4a
+index 0000000..0fc3946
 --- /dev/null
 +++ b/playback/src/amplite_pos.rs
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,99 @@
 +// Amplite: tells the app which moment of the song is coming out of the speakers right now.
 +// Decoding runs up to about half a second ahead of the sound (the output keeps that much queued), so
 +// the decoder's position is early, most of all after a seek or when one song runs into the next.
@@ -342,6 +534,11 @@ index 0000000..7a8ce4a
 +/// From the output, after it has queued a piece of audio.
 +pub fn wrote(frames: usize, waiting: usize) {
 +    if let Ok(mut p) = POS.lock() { p.wrote(frames, waiting); }
++}
++
++/// How long until the newest sound handed to the output is heard.
++pub fn waiting_ms() -> u64 {
++    POS.lock().map(|p| p.chunks.iter().sum::<usize>() as u64 * 1000 / RATE as u64).unwrap_or(0)
 +}
 +
 +/// From the player, after the piece that starts at `decoded_ms` was written.
@@ -610,14 +807,15 @@ index b6cd346..4a7434d 100644
      }
  }
 diff --git a/playback/src/lib.rs b/playback/src/lib.rs
-index a637f00..0211b92 100644
+index a637f00..dcf5bd6 100644
 --- a/playback/src/lib.rs
 +++ b/playback/src/lib.rs
-@@ -5,6 +5,10 @@ use librespot_audio as audio;
+@@ -5,6 +5,11 @@ use librespot_audio as audio;
  use librespot_core as core;
  use librespot_metadata as metadata;
  
 +mod amplite_eq;
++mod amplite_beat;
 +mod amplite_fade;
 +mod amplite_pos;
 +mod amplite_vol;
@@ -625,10 +823,10 @@ index a637f00..0211b92 100644
  pub mod config;
  pub mod convert;
 diff --git a/playback/src/player.rs b/playback/src/player.rs
-index 9c09be5..c0f3bdb 100644
+index 9c09be5..ee9adb1 100644
 --- a/playback/src/player.rs
 +++ b/playback/src/player.rs
-@@ -95,6 +95,11 @@ struct PlayerInternal {
+@@ -95,6 +95,12 @@ struct PlayerInternal {
      last_progress_update: Instant,
  
      local_file_lookup: Arc<LocalFileLookup>,
@@ -636,22 +834,24 @@ index 9c09be5..c0f3bdb 100644
 +    amplite_eq: crate::amplite_eq::AmpliteEq,
 +    amplite_vol: crate::amplite_vol::AmpliteVol,
 +    amplite_fade: crate::amplite_fade::AmpliteFade,
++    amplite_beat: crate::amplite_beat::AmpliteBeat,
 +    amplite_keep: bool,
  }
  
  static PLAYER_COUNTER: AtomicUsize = AtomicUsize::new(0);
-@@ -510,6 +515,10 @@ impl Player {
+@@ -510,6 +516,11 @@ impl Player {
                  last_progress_update: Instant::now(),
  
                  local_file_lookup: Arc::new(local_file_lookup),
 +                amplite_eq: crate::amplite_eq::AmpliteEq::new(),
 +                amplite_vol: crate::amplite_vol::AmpliteVol::new(),
 +                amplite_fade: crate::amplite_fade::AmpliteFade::new(),
++                amplite_beat: crate::amplite_beat::AmpliteBeat::new(),
 +                amplite_keep: false,
              };
  
              // While PlayerInternal is written as a future, it still contains blocking code.
-@@ -1007,32 +1016,34 @@ impl PlayerTrackLoader {
+@@ -1007,32 +1018,34 @@ impl PlayerTrackLoader {
          );
  
          // (Most) podcasts seem to support only 96 kbps Ogg Vorbis, so fall back to it
@@ -693,7 +893,7 @@ index 9c09be5..c0f3bdb 100644
                  AudioFileFormat::MP3_96,
              ],
          };
-@@ -1054,6 +1065,7 @@ impl PlayerTrackLoader {
+@@ -1054,6 +1067,7 @@ impl PlayerTrackLoader {
                  }
              };
  
@@ -701,7 +901,7 @@ index 9c09be5..c0f3bdb 100644
          let bytes_per_second = self.stream_data_rate(format)?;
  
          // This is only a loop to be able to reload the file if an error occurred
-@@ -1431,10 +1443,12 @@ impl Future for PlayerInternal {
+@@ -1431,10 +1445,12 @@ impl Future for PlayerInternal {
                      normalisation_factor,
                      ref mut stream_position_ms,
                      ref mut reported_nominal_start_time,
@@ -714,7 +914,7 @@ index 9c09be5..c0f3bdb 100644
                      match decoder.next_packet() {
                          Ok(result) => {
                              if let Some((ref packet_position, ref packet)) = result {
-@@ -1529,7 +1543,22 @@ impl Future for PlayerInternal {
+@@ -1529,7 +1545,22 @@ impl Future for PlayerInternal {
                                  }
                              }
  
@@ -737,11 +937,12 @@ index 9c09be5..c0f3bdb 100644
                          }
                          Err(e) => {
                              error!(
-@@ -1662,6 +1691,11 @@ impl PlayerInternal {
+@@ -1662,6 +1693,12 @@ impl PlayerInternal {
              } => {
                  let track_id = track_id.clone();
  
-+                if let Some(rest) = self.amplite_fade.flush() {
++                if let Some(mut rest) = self.amplite_fade.flush() {
++                    self.amplite_vol.process(&mut rest);
 +                    if self.sink_status == SinkStatus::Running {
 +                        let _ = self.sink.write(AudioPacket::Samples(rest), &mut self.converter);
 +                    }
@@ -749,18 +950,16 @@ index 9c09be5..c0f3bdb 100644
                  self.ensure_sink_stopped(false);
                  self.send_event(PlayerEvent::Stopped {
                      track_id,
-@@ -1744,6 +1778,10 @@ impl PlayerInternal {
+@@ -1744,6 +1781,8 @@ impl PlayerInternal {
              Some((_, mut packet)) => {
                  if !packet.is_empty() {
                      if let AudioPacket::Samples(ref mut data) = packet {
 +                        // Amplite: graphic equalizer (no-op unless enabled in the app).
 +                        self.amplite_eq.process(data);
-+                        // Amplite: the app's volume slider, applied locally so it follows the drag.
-+                        self.amplite_vol.process(data);
                          // Get the volume for the packet. In the case of hardware volume control
                          // this will always be 1.0 (no change).
                          let volume = self.volume_getter.attenuation_factor();
-@@ -1834,6 +1872,12 @@ impl PlayerInternal {
+@@ -1834,12 +1873,24 @@ impl PlayerInternal {
                                  }
                              }
                          }
@@ -770,10 +969,22 @@ index 9c09be5..c0f3bdb 100644
 +                            return;
 +                        }
 +                        self.amplite_fade.mix(data);
++                        // Amplite: levels for the visuals, before the volume.
++                        self.amplite_beat.listen(data);
++                        // Amplite: the app's volume slider, applied locally so it follows the drag. Last, so it
++                        // also covers the song that is fading out.
++                        self.amplite_vol.process(data);
                      }
  
                      if let Err(e) = self.sink.write(packet, &mut self.converter) {
-@@ -2200,6 +2244,8 @@ impl PlayerInternal {
+                         error!("{e}");
+                         self.handle_pause();
+                     }
++                    self.amplite_beat.sent(crate::amplite_pos::waiting_ms());
+                 }
+             }
+ 
+@@ -2200,6 +2251,8 @@ impl PlayerInternal {
      }
  
      fn handle_command_seek(&mut self, position_ms: u32) -> PlayerResult {

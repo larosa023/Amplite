@@ -78,6 +78,9 @@ class Engine {
     const v = Math.max(0, Math.min(12, Number(secs) || 0));
     try { fs.mkdirSync(path.dirname(this.fadeFile), { recursive: true }); writeInPlace(this.fadeFile, v.toFixed(1).padStart(4, '0') + '\n'); } catch (e) { this.log('fade write failed: ' + e.message); }
   }
+  get beatFile() { return path.join(app.getPath('userData'), 'engine', 'beat.txt'); }
+  // Whether the engine sends what the music looks like (amplite_beat.rs). Only while something on screen shows it.
+  setBeat(on) { try { fs.mkdirSync(path.dirname(this.beatFile), { recursive: true }); writeInPlace(this.beatFile, on ? '1\n' : '0\n'); } catch (e) { this.log('beat write failed: ' + e.message); } }
   get deviceFile() { return path.join(app.getPath('userData'), 'engine', 'device.txt'); }
   // Which speakers or headphones to play on ('' = Windows' default). The engine moves to it live.
   setDevice(name) {
@@ -158,13 +161,18 @@ class Engine {
     if (this.normalise) args.push('--enable-volume-normalisation');
     this.keyFails = 0; this.keyRefused = false; this.format = null; this.junk = 0;
     this.set('starting', this.hasLogin ? 'Connecting…' : 'Waiting for one-time approval');
+    this.setBeat(this.beatOn);
     this.setVolume(this.volume); // make sure the engine starts at the slider's level
-    const p = spawn(bin, args, { windowsHide: true, env: { ...process.env, RUST_LOG: 'info', AMPLITE_EQ_FILE: this.eqFile, AMPLITE_VOL_FILE: this.volFile, AMPLITE_FADE_FILE: this.fadeFile, AMPLITE_DEVICE_FILE: this.deviceFile } });
+    const p = spawn(bin, args, { windowsHide: true, env: { ...process.env, RUST_LOG: 'info', AMPLITE_EQ_FILE: this.eqFile, AMPLITE_VOL_FILE: this.volFile, AMPLITE_FADE_FILE: this.fadeFile, AMPLITE_DEVICE_FILE: this.deviceFile, AMPLITE_BEAT_FILE: this.beatFile } });
     this.proc = p;
     this.log(`--- start ${new Date().toISOString()} · ${path.basename(bin)} ${args.filter(a => !a.includes(path.sep)).join(' ')}`);
     const onLine = line => {
       if (!line.trim() || this.proc !== p) return; // ignore output from an engine we've already replaced
       // What's coming out of the speakers right now (amplite_pos.rs). Every few seconds, so it stays out of the log.
+      if (line.startsWith('AMPLITE_BEAT ')) {
+        const now = Date.now(), beat = line.slice(13).split(' ').map(x => { const i = x.indexOf(':'); return [now + +x.slice(0, i), x.slice(i + 1)]; });
+        this.send({ beat }); return;
+      }
       const at = line.match(/^AMPLITE_POS (\S*) (-?\d+)$/);
       if (at) { this.send({ pos: { uri: at[1], ms: +at[2], at: Date.now() } }); return; }
       this.log(line);

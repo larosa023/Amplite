@@ -3,3 +3,4 @@ dist/
 *.log
 bin/
 lrs/
+test-fail-*.png
